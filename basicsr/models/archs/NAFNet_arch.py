@@ -26,6 +26,7 @@ from basicsr.models.dfpb_fusion_1 import DualFrequencySkipFusionGated
 from basicsr.models.dfpb_fusion_no_deform import DualFrequencySkipFusionNoDeform
 from basicsr.models.bamm import BlurAwareModulation
 from basicsr.models.mccm import MultiScaleContextCalibration
+from basicsr.models.sfda import SpatialFrequencyDegradationAlignment
 
 DFPB_SKIP_FUSION_REGISTRY = {
     'deform': DualFrequencySkipFusionDeform,
@@ -124,6 +125,9 @@ class NAFNet(nn.Module):
         use_mccm=False,
         mccm_stages=None,
         mccm_kwargs=None,
+        use_sfda=False,
+        sfda_stages=None,
+        sfda_kwargs=None,
         use_block_bamm=False,
         block_bamm_stages=None,
         block_bamm_kwargs=None,
@@ -142,10 +146,12 @@ class NAFNet(nn.Module):
         self.downs = nn.ModuleList()
         self.dfpb_skip_fusion_modules = nn.ModuleDict()
         self.mccm_modules = nn.ModuleDict()
+        self.sfda_modules = nn.ModuleDict()
 
         raw_dfpb_skip_fusion_stages = set(dfpb_skip_fusion_stages or [])
         raw_block_bamm_stages = set(block_bamm_stages or [])
         raw_mccm_stages = set(mccm_stages or [])
+        raw_sfda_stages = set(sfda_stages or [])
 
         def normalize_skip_fusion_stage(stage_name):
             if not isinstance(stage_name, str):
@@ -230,6 +236,29 @@ class NAFNet(nn.Module):
             for stage_name, kwargs in mccm_stage_kwargs.items()
         }
 
+        def normalize_sfda_stage(stage_name):
+            if not isinstance(stage_name, str):
+                raise ValueError(f"SFDA stage must be a string, got {stage_name}.")
+            if stage_name == 'middle':
+                return stage_name
+            if stage_name.startswith('enc'):
+                enc_idx = int(stage_name[3:])
+                if enc_idx < 1 or enc_idx > len(enc_blk_nums):
+                    raise ValueError(f"Encoder SFDA stage out of range: {stage_name}.")
+                return stage_name
+            raise ValueError(f"Unknown SFDA stage: {stage_name}.")
+
+        sfda_stages = {
+            normalize_sfda_stage(stage_name)
+            for stage_name in raw_sfda_stages
+        }
+        sfda_kwargs = {} if sfda_kwargs is None else dict(sfda_kwargs)
+        sfda_stage_kwargs = sfda_kwargs.pop('stage_kwargs', {})
+        sfda_stage_kwargs = {
+            normalize_sfda_stage(stage_name): kwargs
+            for stage_name, kwargs in sfda_stage_kwargs.items()
+        }
+
         def register_dfpb_skip_fusion(channels, stage_name):
             if use_dfpb_skip_fusion and stage_name in dfpb_skip_fusion_stages:
                 kwargs = dict(dfpb_skip_fusion_kwargs)
@@ -255,6 +284,15 @@ class NAFNet(nn.Module):
                     **kwargs,
                 )
 
+        def register_sfda(channels, stage_name):
+            if use_sfda and stage_name in sfda_stages:
+                kwargs = dict(sfda_kwargs)
+                kwargs.update(sfda_stage_kwargs.get(stage_name, {}))
+                self.sfda_modules[stage_name] = SpatialFrequencyDegradationAlignment(
+                    channels=channels,
+                    **kwargs,
+                )
+
         def make_naf_blocks(channels, num_blocks, stage_name):
             kwargs = dict(block_bamm_kwargs)
             kwargs.update(block_bamm_stage_kwargs.get(stage_name, {}))
@@ -276,6 +314,7 @@ class NAFNet(nn.Module):
                     *make_naf_blocks(chan, num, stage_name)
                 )
             )
+            register_sfda(chan, stage_name)
             register_mccm(chan, stage_name)
             self.downs.append(
                 nn.Conv2d(chan, 2*chan, 2, 2)
@@ -286,6 +325,7 @@ class NAFNet(nn.Module):
             nn.Sequential(
                 *[NAFBlock(chan) for _ in range(middle_blk_num)]
             )
+        register_sfda(chan, 'middle')
 
         for dec_idx, num in enumerate(dec_blk_nums, start=1):
             self.ups.append(
@@ -316,11 +356,13 @@ class NAFNet(nn.Module):
 
         for enc_idx, (encoder, down) in enumerate(zip(self.encoders, self.downs), start=1):
             x = encoder(x)
+            x = self._apply_sfda(f'enc{enc_idx}', x)
             x = self._apply_mccm(f'enc{enc_idx}', x)
             encs.append(x)
             x = down(x)
 
         x = self.middle_blks(x)
+        x = self._apply_sfda('middle', x)
 
         for dec_idx, (decoder, up, enc_skip) in enumerate(zip(self.decoders, self.ups, encs[::-1]), start=1):
             x = up(x)
@@ -341,6 +383,11 @@ class NAFNet(nn.Module):
     def _apply_mccm(self, stage_name, x):
         if stage_name in self.mccm_modules:
             return self.mccm_modules[stage_name](x)
+        return x
+
+    def _apply_sfda(self, stage_name, x):
+        if stage_name in self.sfda_modules:
+            return self.sfda_modules[stage_name](x)
         return x
 
     def check_image_size(self, x):
