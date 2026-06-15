@@ -17,6 +17,7 @@ class BlurAwareModulation(nn.Module):
         kernel_size: int = 7,
         dilation: int = 2,
         use_spatial_gate: bool = True,
+        gamma_init: float = 0.0,
     ) -> None:
         super().__init__()
         if channels <= 0:
@@ -81,7 +82,7 @@ class BlurAwareModulation(nn.Module):
             self.spatial_gate = None
 
         self.out_proj = nn.Conv2d(channels, channels, kernel_size=1, bias=True)
-        self.gamma = nn.Parameter(torch.zeros(1, channels, 1, 1))
+        self.gamma = nn.Parameter(torch.full((1, channels, 1, 1), float(gamma_init)))
         self._last_aux: dict[str, torch.Tensor] = {}
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:

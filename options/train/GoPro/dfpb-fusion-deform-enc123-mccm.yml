@@ -1,5 +1,5 @@
-# CUDA_VISIBLE_DEVICES=0 nohup python -m basicsr.train -opt options/train/GoPro/NAFNet-width64-dfpb-fusion-deform-bs8-3e.yml --launcher none > logs/NAFNet-width64-dfpb-fusion-deform-bs8-3e.log 2>&1 &
-name: NAFNet-GoPro-width64-DFPBFusion-Deform-bs8-3e
+# CUDA_VISIBLE_DEVICES=0 nohup python -m basicsr.train -opt options/train/GoPro/dfpb-fusion-deform-enc123-mccm.yml --launcher none > logs/NAFNet-width64-dfpb-fusion-mccm.log 2>&1 &
+name: NAFNet-GoPro-width64-DFPBFusion-Deform-enc123-MCCM-
 model_type: ImageRestorationModel
 scale: 1
 num_gpu: 1
@@ -43,15 +43,27 @@ network_g:
   middle_blk_num: 1
   dec_blk_nums: [1, 1, 1, 1]
   use_dfpb_skip_fusion: true
-  dfpb_skip_fusion_stages: [enc2, enc3]
+  dfpb_skip_fusion_stages: [enc1, enc2, enc3]
   dfpb_skip_fusion_kwargs:
-    fusion_type: deform
+    fusion_type: reliable_deform
     block_type: wavelet
     reduction: 4
+    confidence_reduction: 4
+    confidence_init: 2.0
+    suppress_scale: 0.2
     dfpb_kwargs:
       low_blocks: 1
       branch_expand_ratio: 2
       use_deformable_fusion: true
+  use_mccm: true
+  mccm_stages: [enc2, enc3, enc4]
+  mccm_kwargs:
+    expand: 1
+    local_kernel_size: 3
+    context_kernel_size: 5
+    context_dilation: 2
+    gate_reduction: 4
+    use_channel_gate: true
 
 path:
   pretrain_network_g: ~
@@ -93,7 +105,7 @@ val:
 
 logger:
   print_freq: 200
-  save_checkpoint_freq: !!float 5e4
+  save_checkpoint_freq: !!float 2e4
   use_tb_logger: true
   wandb:
     project: ~

@@ -1,5 +1,5 @@
-# CUDA_VISIBLE_DEVICES=0 nohup python -m basicsr.train -opt options/train/GoPro/NAFNet-width64-dfpb-fusion-deform-enc123-reliable-bamm-enc234-bs8-3e.yml --launcher none > logs/NAFNet-width64-dfpb-fusion-deform-enc123-reliable-bamm-enc234-bs8-3e.log 2>&1 &
-name: NAFNet-GoPro-width64-DFPBFusion-Deform-enc123-Reliable-BAMM-enc234-bs8-3e
+# CUDA_VISIBLE_DEVICES=0 nohup python -m basicsr.train -opt options/train/GoPro/NAFNet-width64-dfpb-fusion-deform-enc123-reliable-bamm-enc234-bs8-3e.yml --launcher none > logs/NAFNet-width64-dfpb-fusion-deform-enc123-reliable-block-bamm-enc12-dec34-bs8-3e.log 2>&1 &
+name: NAFNet-GoPro-width64-DFPBFusion-Deform-enc123-Reliable-BlockBAMM-enc12-dec34-bs8-3e
 model_type: ImageRestorationModel
 scale: 1
 num_gpu: 1
@@ -55,14 +55,15 @@ network_g:
       low_blocks: 1
       branch_expand_ratio: 2
       use_deformable_fusion: true
-  use_bamm: true
-  bamm_stages: [enc2, enc3, enc4]
-  bamm_kwargs:
+  use_block_bamm: true
+  block_bamm_stages: [enc1, enc2, dec3, dec4]
+  block_bamm_kwargs:
     reduction: 4
     branch_reduction: 4
     kernel_size: 7
     dilation: 2
     use_spatial_gate: true
+    gamma_init: !!float 1e-3
 
 path:
   pretrain_network_g: ~
@@ -104,7 +105,7 @@ val:
 
 logger:
   print_freq: 200
-  save_checkpoint_freq: !!float 5e4
+  save_checkpoint_freq: !!float 2e4
   use_tb_logger: true
   wandb:
     project: ~

@@ -40,23 +40,36 @@ class SimpleGate(nn.Module):
         return x1 * x2
 
 class NAFBlock(nn.Module):
-    def __init__(self, c, DW_Expand=2, FFN_Expand=2, drop_out_rate=0.):
+    def __init__(
+        self,
+        c,
+        DW_Expand=2,
+        FFN_Expand=2,
+        drop_out_rate=0.,
+        use_block_bamm=False,
+        block_bamm_kwargs=None,
+    ):
         super().__init__()
         dw_channel = c * DW_Expand
+        mid_channels = dw_channel // 2
         self.conv1 = nn.Conv2d(in_channels=c, out_channels=dw_channel, kernel_size=1, padding=0, stride=1, groups=1, bias=True)
         self.conv2 = nn.Conv2d(in_channels=dw_channel, out_channels=dw_channel, kernel_size=3, padding=1, stride=1, groups=dw_channel,
                                bias=True)
-        self.conv3 = nn.Conv2d(in_channels=dw_channel // 2, out_channels=c, kernel_size=1, padding=0, stride=1, groups=1, bias=True)
+        self.conv3 = nn.Conv2d(in_channels=mid_channels, out_channels=c, kernel_size=1, padding=0, stride=1, groups=1, bias=True)
         
         # Simplified Channel Attention
         self.sca = nn.Sequential(
             nn.AdaptiveAvgPool2d(1),
-            nn.Conv2d(in_channels=dw_channel // 2, out_channels=dw_channel // 2, kernel_size=1, padding=0, stride=1,
+            nn.Conv2d(in_channels=mid_channels, out_channels=mid_channels, kernel_size=1, padding=0, stride=1,
                       groups=1, bias=True),
         )
 
         # SimpleGate
         self.sg = SimpleGate()
+        self.block_bamm = (
+            BlurAwareModulation(mid_channels, **(block_bamm_kwargs or {}))
+            if use_block_bamm else nn.Identity()
+        )
 
         ffn_channel = FFN_Expand * c
         self.conv4 = nn.Conv2d(in_channels=c, out_channels=ffn_channel, kernel_size=1, padding=0, stride=1, groups=1, bias=True)
@@ -80,6 +93,7 @@ class NAFBlock(nn.Module):
         x = self.conv2(x)
         x = self.sg(x)
         x = x * self.sca(x)
+        x = self.block_bamm(x)
         x = self.conv3(x)
 
         x = self.dropout1(x)
@@ -110,9 +124,9 @@ class NAFNet(nn.Module):
         use_mccm=False,
         mccm_stages=None,
         mccm_kwargs=None,
-        use_bamm=False,
-        bamm_stages=None,
-        bamm_kwargs=None,
+        use_block_bamm=False,
+        block_bamm_stages=None,
+        block_bamm_kwargs=None,
     ):
         super().__init__()
 
@@ -127,11 +141,10 @@ class NAFNet(nn.Module):
         self.ups = nn.ModuleList()
         self.downs = nn.ModuleList()
         self.dfpb_skip_fusion_modules = nn.ModuleDict()
-        self.bamm_modules = nn.ModuleDict()
         self.mccm_modules = nn.ModuleDict()
 
         raw_dfpb_skip_fusion_stages = set(dfpb_skip_fusion_stages or [])
-        raw_bamm_stages = set(bamm_stages or [])
+        raw_block_bamm_stages = set(block_bamm_stages or [])
         raw_mccm_stages = set(mccm_stages or [])
 
         def normalize_skip_fusion_stage(stage_name):
@@ -165,30 +178,30 @@ class NAFNet(nn.Module):
             for stage_name, kwargs in dfpb_skip_fusion_stage_kwargs.items()
         }
 
-        def normalize_bamm_stage(stage_name):
+        def normalize_block_bamm_stage(stage_name):
             if not isinstance(stage_name, str):
-                raise ValueError(f"BAMM stage must be a string, got {stage_name}.")
+                raise ValueError(f"Block BAMM stage must be a string, got {stage_name}.")
             if stage_name.startswith('enc'):
                 enc_idx = int(stage_name[3:])
                 if enc_idx < 1 or enc_idx > len(enc_blk_nums):
-                    raise ValueError(f"Encoder BAMM stage out of range: {stage_name}.")
+                    raise ValueError(f"Encoder block BAMM stage out of range: {stage_name}.")
                 return stage_name
             if stage_name.startswith('dec'):
                 dec_idx = int(stage_name[3:])
                 if dec_idx < 1 or dec_idx > len(dec_blk_nums):
-                    raise ValueError(f"Decoder BAMM stage out of range: {stage_name}.")
+                    raise ValueError(f"Decoder block BAMM stage out of range: {stage_name}.")
                 return stage_name
-            raise ValueError(f"Unknown BAMM stage: {stage_name}.")
+            raise ValueError(f"Unknown block BAMM stage: {stage_name}.")
 
-        bamm_stages = {
-            normalize_bamm_stage(stage_name)
-            for stage_name in raw_bamm_stages
+        block_bamm_stages = {
+            normalize_block_bamm_stage(stage_name)
+            for stage_name in raw_block_bamm_stages
         }
-        bamm_kwargs = {} if bamm_kwargs is None else dict(bamm_kwargs)
-        bamm_stage_kwargs = bamm_kwargs.pop('stage_kwargs', {})
-        bamm_stage_kwargs = {
-            normalize_bamm_stage(stage_name): kwargs
-            for stage_name, kwargs in bamm_stage_kwargs.items()
+        block_bamm_kwargs = {} if block_bamm_kwargs is None else dict(block_bamm_kwargs)
+        block_bamm_stage_kwargs = block_bamm_kwargs.pop('stage_kwargs', {})
+        block_bamm_stage_kwargs = {
+            normalize_block_bamm_stage(stage_name): kwargs
+            for stage_name, kwargs in block_bamm_stage_kwargs.items()
         }
 
         def normalize_mccm_stage(stage_name):
@@ -233,15 +246,6 @@ class NAFNet(nn.Module):
                     **kwargs,
                 )
 
-        def register_bamm(channels, stage_name):
-            if use_bamm and stage_name in bamm_stages:
-                kwargs = dict(bamm_kwargs)
-                kwargs.update(bamm_stage_kwargs.get(stage_name, {}))
-                self.bamm_modules[stage_name] = BlurAwareModulation(
-                    channels=channels,
-                    **kwargs,
-                )
-
         def register_mccm(channels, stage_name):
             if use_mccm and stage_name in mccm_stages:
                 kwargs = dict(mccm_kwargs)
@@ -251,15 +255,27 @@ class NAFNet(nn.Module):
                     **kwargs,
                 )
 
+        def make_naf_blocks(channels, num_blocks, stage_name):
+            kwargs = dict(block_bamm_kwargs)
+            kwargs.update(block_bamm_stage_kwargs.get(stage_name, {}))
+            enable_block_bamm = use_block_bamm and stage_name in block_bamm_stages
+            return [
+                NAFBlock(
+                    channels,
+                    use_block_bamm=enable_block_bamm,
+                    block_bamm_kwargs=kwargs,
+                )
+                for _ in range(num_blocks)
+            ]
+
         chan = width
         for enc_idx, num in enumerate(enc_blk_nums, start=1):
             stage_name = f'enc{enc_idx}'
             self.encoders.append(
                 nn.Sequential(
-                    *[NAFBlock(chan) for _ in range(num)]
+                    *make_naf_blocks(chan, num, stage_name)
                 )
             )
-            register_bamm(chan, stage_name)
             register_mccm(chan, stage_name)
             self.downs.append(
                 nn.Conv2d(chan, 2*chan, 2, 2)
@@ -281,11 +297,10 @@ class NAFNet(nn.Module):
             chan = chan // 2
             stage_name = f'dec{dec_idx}'
             register_dfpb_skip_fusion(chan, stage_name)
-            register_bamm(chan, stage_name)
             register_mccm(chan, stage_name)
             self.decoders.append(
                 nn.Sequential(
-                    *[NAFBlock(chan) for _ in range(num)]
+                    *make_naf_blocks(chan, num, stage_name)
                 )
             )
 
@@ -301,7 +316,6 @@ class NAFNet(nn.Module):
 
         for enc_idx, (encoder, down) in enumerate(zip(self.encoders, self.downs), start=1):
             x = encoder(x)
-            x = self._apply_bamm(f'enc{enc_idx}', x)
             x = self._apply_mccm(f'enc{enc_idx}', x)
             encs.append(x)
             x = down(x)
@@ -312,7 +326,6 @@ class NAFNet(nn.Module):
             x = up(x)
             x = self._fuse_skip(f'dec{dec_idx}', x, enc_skip)
             x = decoder(x)
-            x = self._apply_bamm(f'dec{dec_idx}', x)
             x = self._apply_mccm(f'dec{dec_idx}', x)
 
         x = self.ending(x)
@@ -324,11 +337,6 @@ class NAFNet(nn.Module):
         if stage_name in self.dfpb_skip_fusion_modules:
             return self.dfpb_skip_fusion_modules[stage_name](x_dec, x_skip)
         return x_dec + x_skip
-
-    def _apply_bamm(self, stage_name, x):
-        if stage_name in self.bamm_modules:
-            return self.bamm_modules[stage_name](x)
-        return x
 
     def _apply_mccm(self, stage_name, x):
         if stage_name in self.mccm_modules:
