@@ -16,6 +16,7 @@ Simple Baselines for Image Restoration
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+import math
 from basicsr.models.archs.arch_util import LayerNorm2d
 from basicsr.models.archs.local_arch import Local_Base
 from basicsr.models.dfpb_fusion import (
@@ -27,6 +28,7 @@ from basicsr.models.dfpb_fusion_no_deform import DualFrequencySkipFusionNoDeform
 from basicsr.models.bamm import BlurAwareModulation
 from basicsr.models.mccm import MultiScaleContextCalibration
 from basicsr.models.sfda import SpatialFrequencyDegradationAlignment
+import time
 
 DFPB_SKIP_FUSION_REGISTRY = {
     'deform': DualFrequencySkipFusionDeform,
@@ -35,6 +37,275 @@ DFPB_SKIP_FUSION_REGISTRY = {
     'no_deform': DualFrequencySkipFusionNoDeform,
 }
 
+class PolarRouter(nn.Module):
+    """
+    Polar frequency-guided router.
+
+    Input:
+        x: [B, C, H, W]
+
+    Output:
+        routing_weights: [B, K]
+
+    思想：
+    1. 对特征做 FFT；
+    2. 得到频谱幅值；
+    3. 在频谱图上做极坐标采样；
+    4. 沿半径和通道聚合，得到角度能量分布；
+    5. 根据角度能量分布生成 K 个专家的路由权重。
+    """
+
+    def __init__(
+        self,
+        channels: int,
+        k: int = 4,
+        n_theta: int = 32,
+        n_r: int = 16,
+        gate_hidden: int = 64,
+        eps: float = 1e-6,
+    ):
+        super().__init__()
+
+        self.channels = channels
+        self.k = k
+        self.n_theta = n_theta
+        self.n_r = n_r
+        self.eps = eps
+
+        self.router_head = nn.Sequential(
+            nn.Linear(n_theta, gate_hidden),
+            nn.GELU(),
+            nn.Linear(gate_hidden, k)
+        )
+
+        self._cache_key = None
+        self._cached_grid = None
+
+    def _build_polar_grid(self, H, W, device, dtype):
+        """
+        构建用于 grid_sample 的极坐标采样网格。
+
+        grid shape:
+            [1, n_r, n_theta, 2]
+
+        注意：
+        grid_sample 的最后一维是 [x, y]，范围是 [-1, 1]。
+        """
+
+        theta = torch.linspace(
+            0,
+            2 * math.pi,
+            steps=self.n_theta,
+            device=device,
+            dtype=dtype
+        ).view(1, 1, self.n_theta)
+
+        r_max = 0.5 * math.sqrt(H ** 2 + W ** 2)
+
+        r = torch.linspace(
+            0.0,
+            r_max,
+            steps=self.n_r,
+            device=device,
+            dtype=dtype
+        ).view(1, self.n_r, 1)
+
+        x = r * torch.cos(theta)
+        y = r * torch.sin(theta)
+
+        # 归一化到 grid_sample 需要的 [-1, 1]
+        x_norm = x / (W * 0.5)
+        y_norm = y / (H * 0.5)
+
+        grid = torch.stack([x_norm, y_norm], dim=-1)  # [1, n_r, n_theta, 2]
+        return grid
+
+    def _get_grid(self, H, W, device, dtype):
+        key = (H, W, device, dtype)
+
+        if self._cache_key != key:
+            self._cached_grid = self._build_polar_grid(H, W, device, dtype)
+            self._cache_key = key
+
+        return self._cached_grid
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        B, C, H, W = x.shape
+
+        # FFT 建议用 float32，更稳定
+        x_fft = x.float()
+
+        # [B, C, H, W], complex
+        X = torch.fft.fft2(x_fft, dim=(-2, -1))
+        X = torch.fft.fftshift(X, dim=(-2, -1))
+
+        # 频谱幅值
+        mag = torch.log1p(torch.abs(X))  # [B, C, H, W]
+
+        # grid_sample 支持 float32，半精度训练时这里也用 float32 更稳
+        grid = self._get_grid(H, W, mag.device, mag.dtype)
+        grid = grid.repeat(B, 1, 1, 1)  # [B, n_r, n_theta, 2]
+
+        # 极坐标采样
+        # 输出: [B, C, n_r, n_theta]
+        mag_polar = F.grid_sample(
+            mag,
+            grid,
+            mode="bilinear",
+            padding_mode="zeros",
+            align_corners=True
+        )
+
+        # 沿通道和半径聚合，保留角度维度
+        # Keep mid/high-frequency direction cues: [B, n_theta]
+        r_start = self.n_r // 4
+        mag_band = mag_polar[:, :, r_start:, :]
+        theta_energy = mag_band.mean(dim=(1, 2))
+
+        # 归一化角度能量分布，避免尺度影响
+        # Normalize directional contrast instead of total energy.
+        theta_energy = theta_energy - theta_energy.mean(dim=-1, keepdim=True)
+        theta_energy = theta_energy / theta_energy.std(dim=-1, keepdim=True).clamp_min(self.eps)
+
+        # [B, K]
+        routing_logits = self.router_head(theta_energy)
+        routing_weights = F.softmax(routing_logits, dim=-1)
+
+        return routing_weights
+    
+class PolarMoEEnhancedDWConv(nn.Module):
+    """
+    用 PolarRouter 增强 NAFBlock 中的 depthwise conv。
+
+    原始 NAFBlock:
+        conv2 = 3x3 DWConv
+
+    替换后:
+        conv2 = base 3x3 DWConv + polar-guided MoE DWConv
+
+    输入输出 shape 不变:
+        [B, C, H, W] -> [B, C, H, W]
+    """
+
+    def __init__(
+        self,
+        dim: int,
+        n_experts: int = 4,
+        n_theta: int = 32,
+        n_r: int = 16,
+        ksize: int = 7,
+        gate_hidden: int = 64,
+        use_local_gate: bool = True,
+        init_scale: float = 1e-3,
+    ):
+        super().__init__()
+
+        assert n_experts == 4, "当前这个版本默认使用 4 个专家。"
+
+        # 保留原始 NAFNet 的 3x3 depthwise conv，保证稳定
+        self.base_dw = nn.Conv2d(
+            dim,
+            dim,
+            kernel_size=3,
+            padding=1,
+            groups=dim,
+            bias=True
+        )
+
+        # Polar frequency router
+        self.router = PolarRouter(
+            channels=dim,
+            k=n_experts,
+            n_theta=n_theta,
+            n_r=n_r,
+            gate_hidden=gate_hidden
+        )
+
+        # 四个轻量方向/尺度专家
+        self.experts = nn.ModuleList([
+            # Expert 0: 普通局部 3x3
+            nn.Conv2d(
+                dim,
+                dim,
+                kernel_size=3,
+                padding=1,
+                groups=dim,
+                bias=True
+            ),
+
+            # Expert 1: 水平方向条带卷积
+            nn.Conv2d(
+                dim,
+                dim,
+                kernel_size=(1, ksize),
+                padding=(0, ksize // 2),
+                groups=dim,
+                bias=True
+            ),
+
+            # Expert 2: 垂直方向条带卷积
+            nn.Conv2d(
+                dim,
+                dim,
+                kernel_size=(ksize, 1),
+                padding=(ksize // 2, 0),
+                groups=dim,
+                bias=True
+            ),
+
+            # Expert 3: 膨胀卷积，扩大局部感受野
+            nn.Conv2d(
+                dim,
+                dim,
+                kernel_size=3,
+                padding=2,
+                dilation=2,
+                groups=dim,
+                bias=True
+            ),
+        ])
+
+        # 局部模糊强度门控：弥补 PolarRouter 是全局路由的问题
+        self.use_local_gate = use_local_gate
+        if use_local_gate:
+            self.local_gate = nn.Sequential(
+                nn.Conv2d(dim, dim, kernel_size=3, padding=1, groups=dim, bias=True),
+                nn.Sigmoid()
+            )
+            nn.init.zeros_(self.local_gate[0].weight)
+            nn.init.zeros_(self.local_gate[0].bias)
+        else:
+            self.local_gate = nn.Identity()
+
+        # 小尺度注入，避免一开始破坏 NAFNet
+        self.scale = nn.Parameter(torch.ones(1) * init_scale)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # 原始 3x3 DWConv 分支
+        base = self.base_dw(x)
+
+        # [B, K]
+        routing_weights = self.router(x)
+
+        # 所有专家输出: [B, K, C, H, W]
+        expert_outputs = torch.stack(
+            [expert(x) for expert in self.experts],
+            dim=1
+        )
+
+        # [B, K, 1, 1, 1]
+        routing_weights = routing_weights[:, :, None, None, None]
+
+        # Polar-guided expert fusion
+        moe_out = torch.sum(routing_weights * expert_outputs, dim=1)
+
+        if self.use_local_gate:
+            moe_out = self.local_gate(x) * moe_out
+
+        out = base + self.scale * moe_out
+
+        return out
+    
 class SimpleGate(nn.Module):
     def forward(self, x):
         x1, x2 = x.chunk(2, dim=1)
@@ -49,13 +320,30 @@ class NAFBlock(nn.Module):
         drop_out_rate=0.,
         use_block_bamm=False,
         block_bamm_kwargs=None,
+        use_polar_moe=False,
+        polar_moe_kwargs=None,
     ):
         super().__init__()
         dw_channel = c * DW_Expand
         mid_channels = dw_channel // 2
-        self.conv1 = nn.Conv2d(in_channels=c, out_channels=dw_channel, kernel_size=1, padding=0, stride=1, groups=1, bias=True)
-        self.conv2 = nn.Conv2d(in_channels=dw_channel, out_channels=dw_channel, kernel_size=3, padding=1, stride=1, groups=dw_channel,
+        self.conv1 = nn.Conv2d(in_channels=c, 
+                               out_channels=dw_channel, 
+                               kernel_size=1, 
+                               padding=0, 
+                               stride=1, 
+                               groups=1, 
                                bias=True)
+        self.conv2 = (
+            PolarMoEEnhancedDWConv(dim=dw_channel, **(polar_moe_kwargs or {}))
+            if use_polar_moe
+            else nn.Conv2d(in_channels=dw_channel,
+                           out_channels=dw_channel,
+                           kernel_size=3,
+                           padding=1,
+                           stride=1,
+                           groups=dw_channel,
+                           bias=True)
+        )
         self.conv3 = nn.Conv2d(in_channels=mid_channels, out_channels=c, kernel_size=1, padding=0, stride=1, groups=1, bias=True)
         
         # Simplified Channel Attention
@@ -115,10 +403,10 @@ class NAFNet(nn.Module):
     def __init__(
         self,
         img_channel=3,
-        width=16,
+        width=64,
         middle_blk_num=1,
-        enc_blk_nums=[],
-        dec_blk_nums=[],
+        enc_blk_nums=[1, 1, 1, 28],
+        dec_blk_nums=[1,1,1,1],
         use_dfpb_skip_fusion=False,
         dfpb_skip_fusion_kwargs=None,
         dfpb_skip_fusion_stages=None,
@@ -131,6 +419,9 @@ class NAFNet(nn.Module):
         use_block_bamm=False,
         block_bamm_stages=None,
         block_bamm_kwargs=None,
+        use_polar_moe=False,
+        polar_moe_stages=None,
+        polar_moe_kwargs=None,
     ):
         super().__init__()
 
@@ -150,6 +441,7 @@ class NAFNet(nn.Module):
 
         raw_dfpb_skip_fusion_stages = set(dfpb_skip_fusion_stages or [])
         raw_block_bamm_stages = set(block_bamm_stages or [])
+        raw_polar_moe_stages = set(polar_moe_stages or [])
         raw_mccm_stages = set(mccm_stages or [])
         raw_sfda_stages = set(sfda_stages or [])
 
@@ -209,6 +501,65 @@ class NAFNet(nn.Module):
             normalize_block_bamm_stage(stage_name): kwargs
             for stage_name, kwargs in block_bamm_stage_kwargs.items()
         }
+
+        def normalize_polar_moe_stage(stage_name):
+            if not isinstance(stage_name, str):
+                raise ValueError(f"Polar MoE stage must be a string, got {stage_name}.")
+            if stage_name == 'middle':
+                return stage_name
+            if stage_name.startswith('enc'):
+                enc_idx = int(stage_name[3:])
+                if enc_idx < 1 or enc_idx > len(enc_blk_nums):
+                    raise ValueError(f"Encoder Polar MoE stage out of range: {stage_name}.")
+                return stage_name
+            if stage_name.startswith('dec'):
+                dec_idx = int(stage_name[3:])
+                if dec_idx < 1 or dec_idx > len(dec_blk_nums):
+                    raise ValueError(f"Decoder Polar MoE stage out of range: {stage_name}.")
+                return stage_name
+            raise ValueError(f"Unknown Polar MoE stage: {stage_name}.")
+
+        polar_moe_stages = {
+            normalize_polar_moe_stage(stage_name)
+            for stage_name in raw_polar_moe_stages
+        }
+        polar_moe_kwargs = {} if polar_moe_kwargs is None else dict(polar_moe_kwargs)
+        polar_moe_stage_kwargs = polar_moe_kwargs.pop('stage_kwargs', {})
+        polar_moe_stage_kwargs = {
+            normalize_polar_moe_stage(stage_name): kwargs
+            for stage_name, kwargs in polar_moe_stage_kwargs.items()
+        }
+        polar_moe_block_indices = polar_moe_kwargs.pop('block_indices', {})
+        polar_moe_block_indices = {
+            normalize_polar_moe_stage(stage_name): indices
+            for stage_name, indices in polar_moe_block_indices.items()
+        }
+
+        def should_use_polar_moe(stage_name, block_idx, num_blocks):
+            if not (use_polar_moe and stage_name in polar_moe_stages):
+                return False
+            indices = polar_moe_block_indices.get(stage_name)
+            if indices is None:
+                return True
+            if isinstance(indices, str):
+                if indices == 'all':
+                    return True
+                if indices == 'last':
+                    return block_idx == num_blocks - 1
+                raise ValueError(f"Unknown Polar MoE block selector: {indices}.")
+
+            selected = set()
+            for idx in indices:
+                idx = int(idx)
+                if idx < 0:
+                    idx = num_blocks + idx
+                if idx < 0 or idx >= num_blocks:
+                    raise ValueError(
+                        f"Polar MoE block index {idx} out of range for {stage_name} "
+                        f"with {num_blocks} blocks."
+                    )
+                selected.add(idx)
+            return block_idx in selected
 
         def normalize_mccm_stage(stage_name):
             if not isinstance(stage_name, str):
@@ -297,14 +648,20 @@ class NAFNet(nn.Module):
             kwargs = dict(block_bamm_kwargs)
             kwargs.update(block_bamm_stage_kwargs.get(stage_name, {}))
             enable_block_bamm = use_block_bamm and stage_name in block_bamm_stages
-            return [
-                NAFBlock(
-                    channels,
-                    use_block_bamm=enable_block_bamm,
-                    block_bamm_kwargs=kwargs,
+            polar_kwargs = dict(polar_moe_kwargs)
+            polar_kwargs.update(polar_moe_stage_kwargs.get(stage_name, {}))
+            blocks = []
+            for block_idx in range(num_blocks):
+                blocks.append(
+                    NAFBlock(
+                        channels,
+                        use_block_bamm=enable_block_bamm,
+                        block_bamm_kwargs=kwargs,
+                        use_polar_moe=should_use_polar_moe(stage_name, block_idx, num_blocks),
+                        polar_moe_kwargs=polar_kwargs,
+                    )
                 )
-                for _ in range(num_blocks)
-            ]
+            return blocks
 
         chan = width
         for enc_idx, num in enumerate(enc_blk_nums, start=1):
@@ -323,7 +680,7 @@ class NAFNet(nn.Module):
 
         self.middle_blks = \
             nn.Sequential(
-                *[NAFBlock(chan) for _ in range(middle_blk_num)]
+                *make_naf_blocks(chan, middle_blk_num, 'middle')
             )
         register_sfda(chan, 'middle')
 
@@ -436,3 +793,34 @@ if __name__ == '__main__':
     macs = float(macs[:-4])
 
     print(macs, params)
+
+# if __name__ == '__main__':
+#     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+
+#     net = NAFNet(img_channel=3, width=64).to(device)
+#     net.eval()
+
+#     total_params = sum(p.numel() for p in net.parameters() if p.requires_grad)
+#     print(f"Total trainable parameters: {total_params / 1e6:.2f} M")
+
+#     dummy = torch.randn(1, 3, 256, 256).to(device)
+
+#     with torch.no_grad():
+#         for _ in range(3):
+#             _ = net(dummy)
+#         if torch.cuda.is_available():
+#             torch.cuda.synchronize()
+
+#         iterations = 20
+#         start_time = time.time()
+#         for _ in range(iterations):
+#             out = net(dummy)
+#         if torch.cuda.is_available():
+#             torch.cuda.synchronize()
+#         end_time = time.time()
+#         avg_time = (end_time - start_time) / iterations
+
+
+
+#     print(f"Average Inference Time: {avg_time * 1000:.2f} ms (over {iterations} runs)")
+#     print(device)
