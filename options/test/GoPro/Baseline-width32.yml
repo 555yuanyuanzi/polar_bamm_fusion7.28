@@ -18,11 +18,11 @@ datasets:
     name: gopro-test
     type: PairedImageDataset
 
-    dataroot_gt: ./datasets/GoPro/test/target.lmdb
-    dataroot_lq: ./datasets/GoPro/test/input.lmdb
+    dataroot_gt: /workspace/polarv1/data/gopro_v1/flat/test/sharp
+    dataroot_lq: /workspace/polarv1/data/gopro_v1/flat/test/blur
 
     io_backend:
-      type: lmdb
+      type: disk
 
 # network structures
 network_g:
@@ -36,7 +36,7 @@ network_g:
 
 # path
 path:
-  pretrain_network_g: experiments/pretrained_models/Baseline-GoPro-width32.pth
+  pretrain_network_g: 
   strict_load_g: true
   resume_state: ~
 

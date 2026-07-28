@@ -13,8 +13,8 @@ datasets:
   test:
     name: gopro-test
     type: PairedImageDataset
-    dataroot_gt: /home/ls/disk/user/zdy/Restoration/DeepSN-Net/data/DBlur/HIDE/test/sharp
-    dataroot_lq: /home/ls/disk/user/zdy/Restoration/DeepSN-Net/data/DBlur/HIDE/test/blur
+    dataroot_gt: /workspace/polarv1/data/gopro_v1/flat/test/sharp
+    dataroot_lq: /workspace/polarv1/data/gopro_v1/flat/test/blur
     io_backend:
       type: disk
 
@@ -28,7 +28,7 @@ network_g:
 
 # path
 path:
-  pretrain_network_g: /home/ls/disk/user/qy/fusion-NAF/experiments/NAFNet-GoPro-width64.pth
+  pretrain_network_g: 
   strict_load_g: true
   resume_state: ~
 
