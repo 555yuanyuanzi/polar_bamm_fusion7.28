@@ -8,6 +8,7 @@ import importlib
 import torch
 import torch.nn.functional as F
 from collections import OrderedDict
+from contextlib import nullcontext
 from copy import deepcopy
 from os import path as osp
 from tqdm import tqdm
@@ -192,44 +193,48 @@ class ImageRestorationModel(BaseModel):
         if self.opt['train'].get('mixup', False):
             self.mixup_aug()
 
-        preds = self.net_g(self.lq)
-        if not isinstance(preds, list):
-            preds = [preds]
+        use_bf16 = self.opt['train'].get('use_bf16', False)
+        if use_bf16 and self.device.type == 'cuda':
+            autocast_ctx = torch.autocast(device_type='cuda', dtype=torch.bfloat16)
+        else:
+            autocast_ctx = nullcontext()
 
-        self.output = preds[-1]
+        with autocast_ctx:
+            preds = self.net_g(self.lq)
+            if not isinstance(preds, list):
+                preds = [preds]
 
-        l_total = 0
-        loss_dict = OrderedDict()
-        # pixel loss
-        if self.cri_pix:
-            l_pix = 0.
-            for pred in preds:
-                l_pix += self.cri_pix(pred, self.gt)
+            self.output = preds[-1]
 
-            # print('l pix ... ', l_pix)
-            l_total += l_pix
-            loss_dict['l_pix'] = l_pix
+            l_total = 0
+            loss_dict = OrderedDict()
+            # pixel loss
+            if self.cri_pix:
+                l_pix = 0.
+                for pred in preds:
+                    l_pix += self.cri_pix(pred, self.gt)
 
-        # perceptual loss
-        if self.cri_perceptual:
-            l_percep, l_style = self.cri_perceptual(self.output, self.gt)
-        #
-            if l_percep is not None:
-                l_total += l_percep
-                loss_dict['l_percep'] = l_percep
-            if l_style is not None:
-                l_total += l_style
-                loss_dict['l_style'] = l_style
+                l_total += l_pix
+                loss_dict['l_pix'] = l_pix
 
+            # perceptual loss
+            if self.cri_perceptual:
+                l_percep, l_style = self.cri_perceptual(self.output, self.gt)
+                if l_percep is not None:
+                    l_total += l_percep
+                    loss_dict['l_percep'] = l_percep
+                if l_style is not None:
+                    l_total += l_style
+                    loss_dict['l_style'] = l_style
 
-        l_total = l_total + 0. * sum(p.sum() for p in self.net_g.parameters())
+            l_total = l_total + 0. * sum(p.sum() for p in self.net_g.parameters())
 
-        l_total.backward()
+            l_total.backward()
+
         use_grad_clip = self.opt['train'].get('use_grad_clip', True)
         if use_grad_clip:
             torch.nn.utils.clip_grad_norm_(self.net_g.parameters(), 0.01)
         self.optimizer_g.step()
-
 
         self.log_dict = self.reduce_loss_dict(loss_dict)
 

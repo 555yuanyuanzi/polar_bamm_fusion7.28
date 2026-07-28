@@ -1,0 +1,71 @@
+# CUDA_VISIBLE_DEVICES=0 python -m basicsr.test \
+#   -opt options/test/GoPro/fusion-reliable-bamm.yml \
+#   --launcher none
+
+name: fusion-reliable
+model_type: ImageRestorationModel
+scale: 1
+num_gpu: 1
+manual_seed: 10
+
+datasets:
+  test:
+    name: gopro-test
+    type: PairedImageDataset
+    dataroot_gt: /home/ls/disk/user/zdy/Restoration/DeepSN-Net/data/DBlur/HIDE/test/sharp
+    dataroot_lq: /home/ls/disk/user/zdy/Restoration/DeepSN-Net/data/DBlur/HIDE/test/blur
+    io_backend:
+      type: disk
+
+
+network_g:
+  type: NAFNetLocal
+  width: 64
+  enc_blk_nums: [1, 1, 1, 28]
+  middle_blk_num: 1
+  dec_blk_nums: [1, 1, 1, 1]
+  use_dfpb_skip_fusion: true
+  dfpb_skip_fusion_stages: [enc1, enc2, enc3]
+  dfpb_skip_fusion_kwargs:
+    fusion_type: reliable_deform
+    block_type: wavelet
+    reduction: 4
+    confidence_reduction: 4
+    confidence_init: 2.0
+    suppress_scale: 0.2
+    dfpb_kwargs:
+      low_blocks: 1
+      branch_expand_ratio: 2
+      use_deformable_fusion: true
+  use_block_bamm: true
+  block_bamm_stages: [enc1, enc2, dec3, dec4]
+  block_bamm_kwargs:
+    reduction: 4
+    branch_reduction: 4
+    kernel_size: 7
+    dilation: 2
+    use_spatial_gate: true
+    gamma_init: !!float 1e-3
+
+
+path:
+  pretrain_network_g: experiments/net_g_550000.pth
+  strict_load_g: true
+  resume_state: ~
+
+val:
+  save_img: true
+  grids: false
+  metrics:
+    psnr:
+      type: calculate_psnr
+      crop_border: 0
+      test_y_channel: false
+    ssim:
+      type: calculate_ssim
+      crop_border: 0
+      test_y_channel: false
+
+dist_params:
+  backend: nccl
+  port: 29500

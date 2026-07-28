@@ -1,10 +1,7 @@
-# ------------------------------------------------------------------------
-# Copyright (c) 2022 megvii-model. All Rights Reserved.
-# ------------------------------------------------------------------------
-# Modified from BasicSR (https://github.com/xinntao/BasicSR)
-# Copyright 2018-2020 BasicSR Authors
-# ------------------------------------------------------------------------
-# general settings
+# CUDA_VISIBLE_DEVICES=1 python -m basicsr.test \
+#   -opt options/test/GoPro/NAFNet-width64.yml \
+#   --launcher none
+
 name: NAFNet-GoPro-width64-test
 model_type: ImageRestorationModel
 scale: 1
@@ -13,16 +10,13 @@ manual_seed: 10
 
 # dataset and data loader settings
 datasets:
-
   test:
     name: gopro-test
     type: PairedImageDataset
-
-    dataroot_gt: ./datasets/GoPro/test/target.lmdb
-    dataroot_lq: ./datasets/GoPro/test/input.lmdb
-
+    dataroot_gt: /home/ls/disk/user/zdy/Restoration/DeepSN-Net/data/DBlur/HIDE/test/sharp
+    dataroot_lq: /home/ls/disk/user/zdy/Restoration/DeepSN-Net/data/DBlur/HIDE/test/blur
     io_backend:
-      type: lmdb
+      type: disk
 
 # network structures
 network_g:
@@ -34,7 +28,7 @@ network_g:
 
 # path
 path:
-  pretrain_network_g: experiments/pretrained_models/NAFNet-GoPro-width64.pth
+  pretrain_network_g: /home/ls/disk/user/qy/fusion-NAF/experiments/NAFNet-GoPro-width64.pth
   strict_load_g: true
   resume_state: ~
 

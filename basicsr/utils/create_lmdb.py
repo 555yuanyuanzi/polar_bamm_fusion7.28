@@ -28,16 +28,6 @@ def prepare_keys(folder_path, suffix='png'):
     return img_path_list, keys
 
 def create_lmdb_for_reds():
-    # folder_path = './datasets/REDS/val/sharp_300'
-    # lmdb_path = './datasets/REDS/val/sharp_300.lmdb'
-    # img_path_list, keys = prepare_keys(folder_path, 'png')
-    # make_lmdb_from_imgs(folder_path, lmdb_path, img_path_list, keys)
-    #
-    # folder_path = './datasets/REDS/val/blur_300'
-    # lmdb_path = './datasets/REDS/val/blur_300.lmdb'
-    # img_path_list, keys = prepare_keys(folder_path, 'jpg')
-    # make_lmdb_from_imgs(folder_path, lmdb_path, img_path_list, keys)
-
     folder_path = './datasets/REDS/train/train_sharp'
     lmdb_path = './datasets/REDS/train/train_sharp.lmdb'
     img_path_list, keys = prepare_keys(folder_path, 'png')
@@ -48,20 +38,18 @@ def create_lmdb_for_reds():
     img_path_list, keys = prepare_keys(folder_path, 'jpg')
     make_lmdb_from_imgs(folder_path, lmdb_path, img_path_list, keys)
 
-
 def create_lmdb_for_gopro():
-    folder_path = './datasets/GoPro/train/blur_crops'
-    lmdb_path = './datasets/GoPro/train/blur_crops.lmdb'
+    folder_path = '/disk/user/qy/FFTformer-main/datasets/gopro-data/train/blur_crops'
+    lmdb_path = '/disk/user/qy/FFTformer-main/datasets/gopro-data/train/blur_crops.lmdb'
 
     img_path_list, keys = prepare_keys(folder_path, 'png')
     make_lmdb_from_imgs(folder_path, lmdb_path, img_path_list, keys)
 
-    folder_path = './datasets/GoPro/train/sharp_crops'
-    lmdb_path = './datasets/GoPro/train/sharp_crops.lmdb'
+    folder_path = '/disk/user/qy/FFTformer-main/datasets/gopro-data/train/sharp_crops'
+    lmdb_path = '/disk/user/qy/FFTformer-main/datasets/gopro-data/train/sharp_crops.lmdb'
 
     img_path_list, keys = prepare_keys(folder_path, 'png')
     make_lmdb_from_imgs(folder_path, lmdb_path, img_path_list, keys)
-
     # folder_path = './datasets/GoPro/test/target'
     # lmdb_path = './datasets/GoPro/test/target.lmdb'
 

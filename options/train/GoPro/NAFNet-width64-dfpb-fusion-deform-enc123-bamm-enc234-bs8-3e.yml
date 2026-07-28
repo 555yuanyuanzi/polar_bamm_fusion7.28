@@ -1,6 +1,6 @@
-# CUDA_VISIBLE_DEVICES=0 nohup python -m basicsr.train -opt options/train/GoPro/NAFNet-width64-dfpb-fusion-deform-enc123-bamm-enc234-bs8-3e.yml --launcher none > logs/NAFNet-width64-dfpb-fusion-deform-enc123-block-bamm-enc12-dec34-bs8-3e.log 2>&1 &
+# CUDA_VISIBLE_DEVICES=1 nohup python -m basicsr.train -opt options/train/GoPro/bamm_fusion_7.13.yml --launcher none > fuison-bamm-7.13.log 2>&1 &
 
-name: NAFNet-GoPro-width64-DFPBFusion-Deform-enc123-BlockBAMM-enc12-dec34-bs8-3e
+name: bamm_fusion_7.13
 model_type: ImageRestorationModel
 scale: 1
 num_gpu: 1
@@ -32,6 +32,7 @@ datasets:
     type: PairedImageDataset
     dataroot_gt: /workspace/polarv1/data/gopro_v1/flat/test/sharp
     dataroot_lq: /workspace/polarv1/data/gopro_v1/flat/test/blur
+    
     io_backend:
       type: disk
     batch_size_per_gpu: 1
@@ -92,7 +93,7 @@ train:
     reduction: mean
 
 val:
-  val_freq: !!float 2e4
+  val_freq: !!float 4e4
   save_img: false
   metrics:
     psnr:

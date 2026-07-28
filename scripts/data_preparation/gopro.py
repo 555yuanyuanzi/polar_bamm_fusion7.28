@@ -1,9 +1,4 @@
-# ------------------------------------------------------------------------
-# Copyright (c) 2022 megvii-model. All Rights Reserved.
-# ------------------------------------------------------------------------
-# Modified from BasicSR (https://github.com/xinntao/BasicSR)
-# Copyright 2018-2020 BasicSR Authors
-# ------------------------------------------------------------------------
+# PYTHONPATH=. python scripts/data_preparation/gopro.py
 import cv2
 import numpy as np
 import os
@@ -20,15 +15,15 @@ def main():
     opt['n_thread'] = 20
     opt['compression_level'] = 3
 
-    opt['input_folder'] = './datasets/GoPro/train/input'
-    opt['save_folder'] = './datasets/GoPro/train/blur_crops'
+    opt['input_folder'] = '/disk/user/qy/FFTformer-main/datasets/gopro-data/train/blur'
+    opt['save_folder'] = '/disk/user/qy/FFTformer-main/datasets/gopro-data/train/blur_crops'
     opt['crop_size'] = 512
     opt['step'] = 256
     opt['thresh_size'] = 0
     extract_subimages(opt)
 
-    opt['input_folder'] = './datasets/GoPro/train/target'
-    opt['save_folder'] = './datasets/GoPro/train/sharp_crops'
+    opt['input_folder'] = '/disk/user/qy/FFTformer-main/datasets/gopro-data/train/sharp'
+    opt['save_folder'] = '/disk/user/qy/FFTformer-main/datasets/gopro-data/train/sharp_crops'
     opt['crop_size'] = 512
     opt['step'] = 256
     opt['thresh_size'] = 0

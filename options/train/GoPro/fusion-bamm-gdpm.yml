@@ -1,5 +1,6 @@
-# CUDA_VISIBLE_DEVICES=0 nohup python -m basicsr.train -opt options/train/GoPro/NAFNet-width64-dfpb-polar-enc34-mid-dec34-bs8-3e.yml --launcher none > logs/NAFNet-width64-dfpb-polar-enc34-mid-dec34-bs8-3e.log 2>&1 &
-name: NAFNet-GoPro-width64-fusion-PolarMoE-enc34-mid-dec34-bs8-3e
+# CUDA_VISIBLE_DEVICES=0 nohup python -m basicsr.train -opt options/train/GoPro/fusion-bamm-gdpm.yml --launcher none > fusion-bamm-gdpm.log 2>&1 &
+
+name: fusion-bamm-gdpm
 model_type: ImageRestorationModel
 scale: 1
 num_gpu: 1
@@ -15,11 +16,9 @@ datasets:
     filename_tmpl: '{}'
     io_backend:
       type: lmdb
-
     gt_size: 256
     use_flip: true
     use_rot: true
-
     use_shuffle: true
     num_worker_per_gpu: 4
     batch_size_per_gpu: 8
@@ -31,6 +30,7 @@ datasets:
     type: PairedImageDataset
     dataroot_gt: /workspace/polarv1/data/gopro_v1/flat/test/sharp
     dataroot_lq: /workspace/polarv1/data/gopro_v1/flat/test/blur
+    
     io_backend:
       type: disk
     batch_size_per_gpu: 1
@@ -43,29 +43,42 @@ network_g:
   middle_blk_num: 1
   dec_blk_nums: [1, 1, 1, 1]
 
-  use_dfpb_skip_fusion: true
-  dfpb_skip_fusion_stages: [enc1, enc2, enc3]
-  dfpb_skip_fusion_kwargs:
-    fusion_type: deform
-    block_type: wavelet
+  # BAMM stays inside every NAFBlock of the selected stages.
+  use_block_bamm: true
+  block_bamm_stages: [enc1, enc2, dec3, dec4]
+  block_bamm_kwargs:
     reduction: 4
-    dfpb_kwargs:
-      low_blocks: 1
-      branch_expand_ratio: 2
-      use_deformable_fusion: true
+    branch_reduction: 4
+    kernel_size: 7
+    dilation: 2
+    use_spatial_gate: true
+    gamma_init: !!float 1e-3
 
-  use_polar_moe: true
-  polar_moe_stages: [enc3, enc4, middle, dec3, dec4]
-  polar_moe_kwargs:
-    n_experts: 4
-    n_theta: 32
-    n_r: 16
-    ksize: 7
-    gate_hidden: 64
-    use_local_gate: true
-    init_scale: !!float 1e-3
-    block_indices:
-      enc4: [6, 13, 20]
+  # ReliableDeformSkipFusion is applied at the matching decoder stages.
+  use_dfpb_skip_fusion: true
+  dfpb_skip_fusion_stages: [dec2, dec3, dec4]
+  dfpb_skip_fusion_kwargs:
+    confidence_reduction: 4
+    confidence_init: 2.0
+    suppress_scale: 0.2
+
+  # One shared spectral prior; one lightweight injection after each stage.
+  use_gdpm: true
+  gdpm_stages: [enc1, enc2, enc3, enc4, middle, dec1, dec2, dec3, dec4]
+  gdpm_kwargs:
+    prior_size: 64
+    num_dirs: 4
+    dir_band_start: 0.35
+    dir_band_end: 0.80
+    low_cutoff: 0.22
+    high_band_start: 0.45
+    high_band_end: 0.85
+    band_tau: 0.04
+    num_radial_bins: 32
+    use_grayscale: true
+    mlp_hidden: 32
+    gamma_limit: 0.25
+    scale_init: !!float 1e-3
 
 path:
   pretrain_network_g: ~
@@ -78,15 +91,15 @@ train:
     lr: !!float 3e-4
     weight_decay: !!float 1e-3
     betas: [0.9, 0.9]
+  
+  use_bf16: false  # set to true to enable bf16 mixed-precision training
 
   scheduler:
     type: TrueCosineAnnealingLR
     T_max: 400000
     eta_min: !!float 1e-7
-
   total_iter: 400000
   warmup_iter: -1
-
   pixel_opt:
     type: PSNRLoss
     loss_weight: 1

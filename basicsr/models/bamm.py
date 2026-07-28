@@ -62,6 +62,14 @@ class BlurAwareModulation(nn.Module):
             groups=branch_channels,
             bias=True,
         )
+        # Score each directional branch with a shared 1x1 projection.  Only
+        # three single-channel score maps are concatenated, which keeps the
+        # high-resolution activation overhead small.
+        self.branch_scorer = nn.Conv2d(
+            branch_channels, 1, kernel_size=1, bias=True
+        )
+        nn.init.zeros_(self.branch_scorer.weight)
+        nn.init.zeros_(self.branch_scorer.bias)
         self.blur_proj = nn.Conv2d(branch_channels, channels, kernel_size=1, bias=True)
 
         self.channel_mod = nn.Sequential(
@@ -87,7 +95,26 @@ class BlurAwareModulation(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         z = self.blur_reduce(self.norm(x))
-        blur = self.dw_horizontal(z) + self.dw_vertical(z) + self.dw_dilated(z)
+        blur_h = self.dw_horizontal(z)
+        blur_v = self.dw_vertical(z)
+        blur_l = self.dw_dilated(z)
+
+        branch_logits = torch.cat(
+            [
+                self.branch_scorer(blur_h),
+                self.branch_scorer(blur_v),
+                self.branch_scorer(blur_l),
+            ],
+            dim=1,
+        )
+        branch_weights = torch.softmax(branch_logits, dim=1)
+        weight_h, weight_v, weight_l = branch_weights.chunk(3, dim=1)
+
+        # The factor 3 preserves the original summed-branch scale when the
+        # zero-initialized scorer produces uniform weights of 1/3.
+        blur = 3.0 * (
+            weight_h * blur_h + weight_v * blur_v + weight_l * blur_l
+        )
         blur = self.blur_proj(blur)
 
         scale, shift = self.channel_mod(blur).chunk(2, dim=1)
@@ -107,6 +134,9 @@ class BlurAwareModulation(nn.Module):
             "blur_abs_mean": blur.abs().mean().detach(),
             "scale_abs_mean": scale.abs().mean().detach(),
             "shift_abs_mean": shift.abs().mean().detach(),
+            "branch_weight_h": weight_h.mean().detach(),
+            "branch_weight_v": weight_v.mean().detach(),
+            "branch_weight_l": weight_l.mean().detach(),
         }
         if gate_mean is not None:
             self._last_aux["spatial_gate_mean"] = gate_mean

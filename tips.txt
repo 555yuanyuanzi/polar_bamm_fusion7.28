@@ -1,0 +1,14 @@
+CUDA_VISIBLE_DEVICES=1 python scripts/infer_folder.py \
+  -opt options/train/GoPro/NAFNet-width64.yml \
+  --weights experiments/nafnet_baseline.pth \
+  --input /disk/user/qy/FFTformer-main/datasets/gopro-data/test/blur \
+  --gt /disk/user/qy/FFTformer-main/datasets/gopro-data/test/sharp \
+  --output results/infer_nafnet_baseline
+
+
+  CUDA_VISIBLE_DEVICES=1 python scripts/infer_folder.py \
+  -opt options/train/GoPro/NAFNet-width64-dfpb-fusion-deform-enc123-reliable-bs8-3e.yml \
+  --weights experiments/fusion.pth \
+  --input /disk/user/qy/FFTformer-main/datasets/gopro-data/test/blur \
+  --gt /disk/user/qy/FFTformer-main/datasets/gopro-data/test/sharp \
+  --output results/infer_fusion
