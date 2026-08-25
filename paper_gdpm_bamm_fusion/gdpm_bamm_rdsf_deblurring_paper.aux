@@ -1,0 +1,111 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand*\HyPL@Entry[1]{}
+\citation{fergus2006camera,boracchi2012motion}
+\citation{nah2017deep,tao2018srn,zhang2019dmphn}
+\citation{kong2023fftformer}
+\citation{chen2022simple}
+\citation{fergus2006camera,boracchi2012motion}
+\HyPL@Entry{0<</S/D>>}
+\@writefile{toc}{\contentsline {section}{\numberline {1}引言}{1}{section.1}\protected@file@percent }
+\citation{fergus2006camera,krishnan2009hyperlaplacian,pan2016darkchannel}
+\citation{nah2017deep,tao2018srn,zhang2019dmphn}
+\citation{cho2021mimo,zamir2021mprnet,chen2022simple}
+\citation{kong2023fftformer,kong2025evssm}
+\citation{perez2018film,wang2018sft,he2019adafm}
+\citation{li2022airnet,potlapalli2023promptir,tian2025dfpir,he2026dacgir}
+\citation{kong2023fftformer}
+\citation{chen2025polarization}
+\citation{ronneberger2015unet,zhou2018unetplusplus,feng2021discnet}
+\citation{dai2017deformable,zhu2019dcnv2}
+\citation{wang2019edvr,yuan2020deformdeblur,huo2022aspdc,liu2024misc}
+\@writefile{toc}{\contentsline {section}{\numberline {2}相关工作}{2}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}单幅图像运动去模糊}{2}{subsection.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}条件特征调制与退化感知复原}{2}{subsection.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}跳连融合与可变形采样}{2}{subsection.2.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}提出的方法}{2}{section.3}\protected@file@percent }
+\citation{chen2022simple}
+\citation{fergus2006camera,boracchi2012motion}
+\citation{averbuch2006polar}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}整体架构}{3}{subsection.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}基于极坐标频谱的全局方向退化先验}{3}{subsection.3.2}\protected@file@percent }
+\newlabel{sec:gdpm}{{3.2}{3}{基于极坐标频谱的全局方向退化先验}{subsection.3.2}{}}
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {3.2.1}运动模糊的极坐标频率表征}{3}{subsubsection.3.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {3.2.2}径向参考的角向偏差建模}{3}{subsubsection.3.2.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces DCRP-Net 架构图。GDPM 从输入图像提取一次共享极坐标频域先验，并通过独立控制头分别调制 BAMM 方向选择、RDSF 可靠性和 middle/dec2/dec3 阶段特征。}}{4}{figure.caption.2}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{fig:overall_architecture}{{1}{4}{DCRP-Net 架构图。GDPM 从输入图像提取一次共享极坐标频域先验，并通过独立控制头分别调制 BAMM 方向选择、RDSF 可靠性和 middle/dec2/dec3 阶段特征。}{figure.caption.2}{}}
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {3.2.3}全局退化表示与条件调制}{4}{subsubsection.3.2.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}模糊感知调制模块}{5}{subsection.3.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces BAMM 结构。三个深度卷积分支构建互补方向--扩散响应，共享评分器为每个空间位置预测三分支 Softmax 权重；融合上下文进一步生成通道仿射参数与空间门控，并以逐通道残差缩放注入主干。}}{6}{figure.caption.3}\protected@file@percent }
+\newlabel{fig:bamm_structure}{{2}{6}{BAMM 结构。三个深度卷积分支构建互补方向--扩散响应，共享评分器为每个空间位置预测三分支 Softmax 权重；融合上下文进一步生成通道仿射参数与空间门控，并以逐通道残差缩放注入主干。}{figure.caption.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}可靠可变形跳连融合}{6}{subsection.3.4}\protected@file@percent }
+\citation{dai2017deformable,zhu2019dcnv2}
+\citation{dai2017deformable,zhu2019dcnv2}
+\citation{nah2017deep}
+\citation{shen2019hide}
+\citation{cho2021mimo}
+\citation{zamir2021mprnet}
+\citation{zamir2022restormer}
+\citation{dong2023mrlpfnet}
+\citation{cui2023sfnet}
+\citation{cui2024fsnet}
+\citation{lin2025eamamba}
+\citation{deng2025deepsn}
+\@writefile{toc}{\contentsline {section}{\numberline {4}实验}{7}{section.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}数据集与评价指标}{7}{subsection.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}实现细节}{7}{subsection.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}复杂度分析}{7}{subsection.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.4}主实验结果}{7}{subsection.4.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.5}消融实验}{7}{subsection.4.5}\protected@file@percent }
+\bibstyle{unsrt}
+\bibdata{references}
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces GoPro 和 HIDE 数据集上的定量比较。推理时间与 MACs 均对应 $256\times 256$ 输入；不同方法的运行环境可能不同。最佳和次佳结果分别以粗体和下划线标出。}}{8}{table.caption.10}\protected@file@percent }
+\newlabel{tab:main_results}{{1}{8}{GoPro 和 HIDE 数据集上的定量比较。推理时间与 MACs 均对应 $256\times 256$ 输入；不同方法的运行环境可能不同。最佳和次佳结果分别以粗体和下划线标出。}{table.caption.10}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces 基于当前源码实现估计的参数量。}}{8}{table.caption.11}\protected@file@percent }
+\newlabel{tab:complexity}{{2}{8}{基于当前源码实现估计的参数量。}{table.caption.11}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces GoPro 数据集上的模块消融结果。所有变体均在单张 RTX 3090 GPU 上训练。}}{8}{table.caption.12}\protected@file@percent }
+\newlabel{tab:ablation}{{3}{8}{GoPro 数据集上的模块消融结果。所有变体均在单张 RTX 3090 GPU 上训练。}{table.caption.12}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5}讨论}{8}{section.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6}结论}{8}{section.6}\protected@file@percent }
+\bibcite{kim2013dynamic}{1}
+\bibcite{nah2017deep}{2}
+\bibcite{tao2018srn}{3}
+\bibcite{zhang2019dmphn}{4}
+\bibcite{zamir2021mprnet}{5}
+\bibcite{kong2023fftformer}{6}
+\bibcite{gao2019dynamic}{7}
+\bibcite{chen2022simple}{8}
+\bibcite{jiao2025frenet}{9}
+\bibcite{perez2018film}{10}
+\bibcite{feng2021discnet}{11}
+\bibcite{zhu2019dcnv2}{12}
+\bibcite{fergus2006camera}{13}
+\bibcite{krishnan2009hyperlaplacian}{14}
+\bibcite{pan2016darkchannel}{15}
+\bibcite{cho2021mimo}{16}
+\bibcite{kong2025evssm}{17}
+\bibcite{wang2018sft}{18}
+\bibcite{he2019adafm}{19}
+\bibcite{li2022airnet}{20}
+\bibcite{potlapalli2023promptir}{21}
+\bibcite{tian2025dfpir}{22}
+\bibcite{he2026dacgir}{23}
+\bibcite{chen2025polarization}{24}
+\bibcite{ronneberger2015unet}{25}
+\bibcite{zhou2018unetplusplus}{26}
+\bibcite{dai2017deformable}{27}
+\bibcite{wang2019edvr}{28}
+\bibcite{yuan2020deformdeblur}{29}
+\bibcite{huo2022aspdc}{30}
+\bibcite{liu2024misc}{31}
+\bibcite{boracchi2012motion}{32}
+\bibcite{averbuch2006polar}{33}
+\bibcite{shen2019hide}{34}
+\bibcite{zamir2022restormer}{35}
+\bibcite{dong2023mrlpfnet}{36}
+\bibcite{cui2023sfnet}{37}
+\bibcite{cui2024fsnet}{38}
+\bibcite{lin2025eamamba}{39}
+\bibcite{deng2025deepsn}{40}
+\gdef \@abspage@last{11}

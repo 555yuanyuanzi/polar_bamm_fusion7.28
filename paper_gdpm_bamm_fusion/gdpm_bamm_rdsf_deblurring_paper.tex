@@ -1,0 +1,434 @@
+\documentclass[UTF8,10pt,twocolumn]{ctexart}
+
+\usepackage[margin=0.75in]{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{hyperref}
+\usepackage{cite}
+\usepackage{placeins}
+\hypersetup{hidelinks}
+
+\graphicspath{{pic/}}
+\captionsetup{font=small,labelfont=bf,labelsep=quad}
+\setlength{\columnsep}{0.24in}
+\setlength{\textfloatsep}{9pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{4pt}
+\setlength{\belowcaptionskip}{0pt}
+\setlength{\emergencystretch}{2em}
+\clubpenalty=10000
+\widowpenalty=10000
+
+\newcommand{\todo}[1]{\textcolor{red}{[待填：#1]}}
+\newcommand{\gdpm}{GDPM}
+\newcommand{\rdsf}{RDSF}
+\newcommand{\bamm}{BAMM}
+\newcommand{\ours}{DCRP-Net}
+\renewcommand{\abstractname}{摘要}
+\title{\textbf{DCRP-Net：面向运动去模糊的全局方向先验、局部调制与可靠传播}}
+
+\author{
+覃垚\\
+中南大学
+}
+
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+真实运动模糊同时表现为图像级退化差异、区域级方向变化和跨尺度错误细节传播。仅依赖固定局部算子难以建立一致的全局退化认知，而 U 形网络中的直接跳连又可能将尚未净化的扩散边缘和伪高频重新注入解码器。为此，本文提出退化感知特征校准与可靠传播网络 DCRP-Net，从全局退化感知、局部响应适配和跨层可靠传播三个层面协同校准模糊特征流。
+具体而言，全局方向先验调制模块（Global Directional Prior Modulation, GDPM）仅对输入模糊图像执行一次低分辨率频谱编码，将极坐标幅度谱压缩为 64 维退化向量，并分别用于校准 BAMM 的方向分支、跳连融合的可靠性以及 bottleneck/decoder 的阶段特征；模糊感知调制模块（Blur-Aware Modulation Module, BAMM）利用水平、垂直和二维空洞深度卷积建立互补局部响应，通过逐位置 Softmax 选择方向分支，再联合通道仿射与空间门控校准块内表征；可靠可变形跳连融合模块（Reliable Deformable Skip Fusion, RDSF）由编码器--解码器联合上下文引导跳连重采样，并依据跨阶段一致性控制残差式细节注入。三个模块分别承担图像级条件、局部空间适配和跨层可靠传播，在不显式估计模糊核或运动场的条件下形成分层恢复框架。
+\end{abstract}
+
+\section{引言}
+单幅图像运动去模糊旨在从由相机抖动、物体运动及场景深度变化共同形成的模糊观测中恢复潜在清晰图像。由于曝光期间的运动轨迹随空间位置发生变化，真实动态场景中的模糊通常具有显著的非均匀性，不同区域可能呈现不同方向和范围的边缘扩散、纹理衰减及拖影叠加~\cite{fergus2006camera,boracchi2012motion}。近年来，多尺度和多阶段网络~\cite{nah2017deep,tao2018srn,zhang2019dmphn}、频域建模~\cite{kong2023fftformer}、高效卷积骨干~\cite{chen2022simple} 以及长程依赖建模不断提升运动去模糊的恢复性能。然而，随着恢复骨干逐渐增强，一个仍较少被讨论的问题是：\textbf{模糊退化如何影响网络内部特征的变换与传播过程。}
+
+运动模糊并不会在中间特征中形成与场景内容完全独立的退化成分。相反，真实边缘、纹理结构与运动拖影往往具有相似的局部方向响应，并在恢复过程中持续耦合。对于局部恢复块而言，一条具有明显方向性的响应既可能对应真实结构，也可能由运动扩散产生；对于 U 形网络中的跳跃连接而言，浅层高分辨率特征虽然包含有利于重建的边缘与纹理，也可能同时保留尚未消除的拖影、扩散边缘和伪高频。因此，局部特征变换和跨层信息传播面临着相似的判断困难：\textbf{当前响应应被用于结构恢复，还是应被视为退化残留而受到抑制。} 现有通用恢复块通常直接从当前局部特征中学习这一判断，而标准跳跃连接则进一步默认浅层信息均适合向解码器传播，使退化响应可能在不同恢复阶段之间被反复保留和重新注入。
+
+仅依据当前局部特征进行判断还存在一个固有困难，即局部响应本身同时受到场景结构与运动退化的影响，因而缺少一个独立于当前局部区域的退化参照。运动模糊的频率响应则提供了互补信息。曝光期间的运动会在 Fourier 域中产生与轨迹投影相关的方向性衰减，其响应同时随径向频率与角向方向变化~\cite{fergus2006camera,boracchi2012motion}。因此，输入图像的全局频谱能够为局部空间特征提供关于整体退化趋势的补充线索。与直接在频域执行图像恢复不同，我们希望利用这一性质建立一个\textbf{贯穿网络的共享退化参照}，并以其辅助不同位置和不同恢复阶段的特征决策。
+
+基于上述观察，本文提出退化感知特征校准与可靠传播网络 \textbf{DCRP-Net}。首先，我们设计全局方向先验调制模块 \textbf{GDPM}，从输入图像的低分辨率极坐标幅度谱中提取共享退化表示。极坐标参数化显式组织径向频率与角向响应，并通过径向参考下的角向偏差减弱不同频率尺度整体幅值对方向统计的影响。所得退化表示仅从输入中提取一次，并通过阶段特定映射为后续恢复过程提供一致的图像级条件。
+
+在这一共享退化参照下，我们进一步处理恢复网络中的两类关键特征流。对于块内特征变换，\textbf{BAMM} 构造水平、垂直和二维扩散三类互补局部响应，并将当前位置产生的局部响应证据与 GDPM 提供的方向条件联合起来，通过逐位置竞争式路由选择合适的局部支持域，随后利用通道仿射和空间门控进一步校准特征。对于跨阶段信息传播，\textbf{RDSF} 利用编码器与解码器的联合上下文重采样浅层候选细节，并将其局部跨阶段一致性与 GDPM 提供的传播条件结合，控制不同位置的细节注入与残余退化抑制。由此，同一输入级退化表示分别参与局部特征变换和跨层传播决策，使两条恢复路径在保持各自空间自适应性的同时共享一致的退化参照。当前模型中 GDPM 确实通过独立映射分别作用于 BAMM、RDSF 以及部分阶段特征，这种结构关系已经存在于现有实现中。
+
+本文贡献如下：
+\begin{itemize}[leftmargin=1.25em,itemsep=0.15em,topsep=0.25em]
+    \item 从图像级退化、块级局部响应和跨阶段传播三个互补层次重新审视 U 形 CNN 中的模糊特征流，构建“全局感知--局部适配--可靠传播”的分层去模糊框架。
+    \item 提出 GDPM，通过输入图像的低分辨率极坐标幅度谱构造全局退化向量，并以三个独立控制头分别调制 BAMM 方向选择、RDSF 可靠性和阶段特征。
+    \item 提出 BAMM，以逐位置 Softmax 自适应融合水平、垂直和二维扩散响应，再联合通道仿射与空间门控校准块内特征。
+    \item 提出 RDSF，利用编码器--解码器联合上下文重采样跳连细节，并以跨阶段一致性门控控制残差传播。
+\end{itemize}
+
+\section{相关工作}
+\subsection{单幅图像运动去模糊}
+单幅运动去模糊由传统显式先验逐步发展为端到端特征恢复。早期方法利用梯度稀疏、超拉普拉斯或暗通道约束未知模糊核~\cite{fergus2006camera,krishnan2009hyperlaplacian,pan2016darkchannel}；随后，多尺度、尺度递归和多补丁 CNN 通过扩大感受域与分解空间变化提升恢复能力~\cite{nah2017deep,tao2018srn,zhang2019dmphn}，MIMO-UNet、MPRNet 和 NAFNet 又从尺度交互、阶段协作及简化复原块改善精度与效率~\cite{cho2021mimo,zamir2021mprnet,chen2022simple}。近期频域、注意力和状态空间模型进一步增强长程建模~\cite{kong2023fftformer,kong2025evssm}。
+
+尽管上述方法不断提高骨干容量，多数设计关注“如何提取更强表征”，对模糊响应在局部变换与跳连传播中的累积和再注入关注较少。因此，本文不构造新的通用骨干，而从块内变换和跨阶段传播两个路径校准 U 形 CNN 的特征流。
+
+\subsection{条件特征调制与退化感知复原}
+条件调制利用上下文生成缩放、偏移或门控参数，以动态改变中间特征。FiLM、SFT 和 AdaFM 分别建立通道仿射、空间变化调制与复原强度控制~\cite{perez2018film,wang2018sft,he2019adafm}；AirNet、PromptIR、DFPIR 及 DACG-IR 则从输入学习退化编码、提示或多尺度上下文，用于协调多种退化下的特征提取与融合~\cite{li2022airnet,potlapalli2023promptir,tian2025dfpir,he2026dacgir}。这些工作说明，控制信号的来源与作用位置决定了调制的任务含义。
+
+频域方法从另一视角描述模糊退化。FFTformer 利用频域计算扩大去模糊网络的信息交互范围~\cite{kong2023fftformer}，近期极坐标运动建模还将平移与旋转响应分解至不同坐标系统~\cite{chen2025polarization}。与直接在频域执行重建不同，本文仅将输入频谱作为紧凑条件来源：GDPM 在极坐标频谱中构造径向参考的角向偏差，并将一次提取的退化表示共享至不同恢复阶段；BAMM 则结合该图像级方向条件与当前块的局部响应，预测逐位置方向权重。二者分别承担图像级条件校准和局部空间适配。
+
+\subsection{跳连融合与可变形采样}
+跳连将编码端高分辨率细节补充至解码器，相关研究已由直接相加发展到嵌套连接、动态滤波和条件门控~\cite{ronneberger2015unet,zhou2018unetplusplus,feng2021discnet}。可变形卷积则通过偏移与调制掩码调整采样支持域~\cite{dai2017deformable,zhu2019dcnv2}，并被用于视频对齐及单幅去模糊中的空间变化去卷积、ASPDC 和运动自适应滤波~\cite{wang2019edvr,yuan2020deformdeblur,huo2022aspdc,liu2024misc}；这些方法分别将自适应采样解释为模糊核近似、多运动尺度建模或图像域运动处理。
+
+尽管条件跳连和可变形去模糊均已取得进展，前者多依赖外部退化条件，后者主要作用于主干或图像重建路径，尚未同时处理跳连细节“从何处采样”与“是否适合注入”。因此，RDSF 由编码--解码联合上下文重采样跳连特征，再以跨阶段兼容性门控控制残差传播。
+
+\section{提出的方法}
+真实动态场景中的运动模糊具有显著的空间非均匀性。一方面，不同输入图像往往具有不同的整体运动强度、主导方向和频率衰减特征；另一方面，即使在同一幅图像内部，由于相机运动、前景物体运动以及场景深度差异，不同空间区域的模糊方向和扩散范围也可能明显不同。此外，U 形恢复网络通常通过跳跃连接直接传递浅层高分辨率特征，这些特征虽然包含丰富的边缘与纹理信息，但同时也可能保留尚未充分消除的拖影、扩散边缘和伪高频响应。由此，运动去模糊中的特征恢复不仅涉及局部表征能力，还同时受到输入级退化差异、区域级空间变化以及跨阶段退化传播的影响。换言之，网络需要同时解决三个不同层次的问题：\emph{输入整体是什么退化状态，当前位置需要什么局部响应，以及浅层细节是否值得继续传播}。若用同一种注意力或同一种卷积同时回答这三个问题，容易造成控制信号语义混淆。
+
+基于上述观察，本文提出退化感知特征校准与可靠传播网络 DCRP-Net（Degradation-Aware Feature Calibration and Reliable Propagation Network）。与通过增加网络深度或构造更复杂恢复骨干提升模型容量的思路不同，DCRP-Net 将运动模糊特征流分解为三个具有明确因果顺序的决策层：首先，从输入图像频谱中提取共享的全局方向退化表示，以建立贯穿网络的输入级退化认知；其次，在恢复块内部根据当前位置的特征响应动态选择具有不同方向支持域的局部表示，实现空间变化的模糊感知调制；最后，在编码器与解码器之间显式判断浅层细节应从何处获取以及是否适合向当前恢复阶段传播，从而减少不可靠模糊响应通过跳跃连接重新进入解码过程。该分解使每个模块只承担一种尺度的判断，避免将全局频谱提示直接复制到高分辨率特征图，也避免把可变形采样误解释为显式运动场估计。
+
+针对上述三个问题，我们分别设计 Global Directional Prior Modulation（GDPM）、Blur-Aware Modulation Module（BAMM） 和 Reliable Deformable Skip Fusion（RDSF）。三者分别承担图像级退化感知、块级局部响应适配以及跨阶段可靠细节传播，并通过共享的输入级退化表示建立统一的条件联系。
+
+\subsection{整体架构}
+
+DCRP-Net 以 NAFNet-width64~\cite{chen2022simple} 为实例化骨干，其编码器块数为 $[1,1,1,28]$，中间块数为 $1$，解码器块数为 $[1,1,1,1]$。如图~\ref{fig:overall_architecture} 所示，RDSF 部署于三条高分辨率跳连，分别连接 enc1--dec4、enc2--dec3 和 enc3--dec2；最深层 enc4--dec1 保留原始相加路径。BAMM 插入 enc1、enc2、dec3 和 dec4 的 NAFBlock 主分支，使局部模糊适配集中在保留较多空间细节的阶段。
+
+GDPM 编码器仅对补齐尺寸后的输入图像执行一次，得到共享退化向量 $z$。阶段特征调制部署于 middle、dec2 和 dec3；此外，$z$ 通过独立的三维先验头注入 enc1、enc2、dec3 和 dec4 的 BAMM 方向 Softmax，并通过一维先验头注入 dec2、dec3 和 dec4 的 RDSF 可靠性控制。编码端输出同时送往下一尺度和跳连缓存；解码端依次执行上采样、RDSF、当前恢复阶段和阶段调制。网络末端采用与 NAFNet 相同的全局图像残差预测。
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{overview.reexport.png}
+\caption{DCRP-Net 架构图。GDPM 从输入图像提取一次共享极坐标频域先验，并通过独立控制头分别调制 BAMM 方向选择、RDSF 可靠性和 middle/dec2/dec3 阶段特征。}
+\label{fig:overall_architecture}
+\end{figure*}
+
+\subsection{基于极坐标频谱的全局方向退化先验}
+\label{sec:gdpm}
+运动模糊由曝光期间相机或场景运动的累积形成，其频率响应与运动轨迹具有直接联系。已有研究通常利用点扩散函数描述曝光过程中的运动轨迹~\cite{fergus2006camera,boracchi2012motion}，二维 Fourier 频谱则可以在极坐标网格上按照径向频率与角度方向进行参数化~\cite{averbuch2006polar}。受此启发，我们设计全局方向先验调制模块（Global Directional Prior Modulation, GDPM），从输入图像的极坐标幅度谱中提取图像级退化表示，并将其作为共享条件引入不同恢复阶段。
+
+\subsubsection{运动模糊的极坐标频率表征}
+设曝光时间为 $T$，曝光期间的二维运动轨迹为 $\boldsymbol{s}(t)\in\mathbb{R}^{2}$，$t\in[0,T]$。对应的运动点扩散函数可表示为
+\begin{equation}
+k(\boldsymbol{x})=\frac{1}{T}\int_{0}^{T}\delta\!\left(\boldsymbol{x}-\boldsymbol{s}(t)\right)\,dt.
+\end{equation}
+其 Fourier 响应为
+\begin{equation}
+K(\boldsymbol{\omega})=\frac{1}{T}\int_{0}^{T}\exp\!\left(-\mathrm{j}\boldsymbol{\omega}^{\top}\boldsymbol{s}(t)\right)\,dt.
+\end{equation}
+将二维频率向量写成极坐标形式
+\begin{equation}
+\boldsymbol{\omega}=r\boldsymbol{u}_{\theta},\qquad
+\boldsymbol{u}_{\theta}=[\cos\theta,\sin\theta]^{\top},
+\end{equation}
+则有
+\begin{equation}
+K(r,\theta)=\frac{1}{T}\int_{0}^{T}
+\exp\!\left[-\mathrm{j}r\boldsymbol{u}_{\theta}^{\top}\boldsymbol{s}(t)\right]dt.
+\end{equation}
+其中，$r$ 表示径向频率，$\boldsymbol{u}_{\theta}^{\top}\boldsymbol{s}(t)$ 表示运动轨迹在方向 $\theta$ 上的投影。该关系表明，运动相关的频率响应同时受到频率尺度和方向投影的影响，从而为在径向与角向维度组织输入频谱提供了依据。
+\subsubsection{径向参考的角向偏差建模}
+给定模糊输入 $I_b\in\mathbb{R}^{3\times H\times W}$，首先将其转换为单通道灰度表示并缩放至 $S\times S$：
+\begin{equation}
+I_g=\operatorname{Resize}_{S\times S}\!\left(\operatorname{Gray}(I_b)\right),
+\qquad S=64.
+\end{equation}
+随后，对 $I_g$ 去除空间均值并施加二维 Hann 窗，计算中心化对数幅度谱
+\begin{equation}
+M=\log\!\left[1+\left|\operatorname{FFTShift}\!\left(
+\mathcal{F}\!\left[(I_g-\bar I_g)\odot W_{\mathrm{Hann}}\right]
+\right)\right|\right].
+\end{equation}
+去均值用于抑制直流分量，Hann 窗减弱有限图像边界引起的频谱泄漏，对数变换则压缩幅度谱的动态范围。随后，通过双线性重采样将 $M$ 映射至极坐标网格
+\begin{equation}
+P(r,\theta)=M(r\cos\theta,r\sin\theta),
+\qquad r\in[0,1],\quad\theta\in[0,\pi),
+\end{equation}
+本文采用 $N_r=N_{\theta}=32$ 的采样网格。由于实值图像的 Fourier 幅度谱具有中心对称性，仅保留 $[0,\pi)$ 的方向范围即可覆盖非冗余角向信息。
+
+原始极坐标频谱中的幅值随径向频率显著变化，使不同角度的响应差异容易受到所在频率尺度的整体幅值影响。为此，我们以固定径向频率上的角向均值作为尺度相关参考，进一步刻画各方向相对于该参考的偏离。定义样本内标准化操作
+\begin{equation}
+\mathcal{N}(X)=\frac{X-\mu_X}{\sqrt{\sigma_X^2+\varepsilon}},
+\end{equation}
+并在每个径向位置 $r$ 上计算角向平均响应
+\begin{equation}
+\bar P(r)=\frac{1}{N_{\theta}}\sum_{\theta}P(r,\theta).
+\end{equation}
+由此得到
+\begin{equation}
+P_g=\mathcal{N}(P),
+\qquad
+P_d=\mathcal{N}\!\left(P-\bar P\right).
+\end{equation}
+其中，$P_g$ 描述标准化后的整体极坐标频谱，$P_d$ 则刻画固定径向频率下各方向相对于角向平均响应的偏离程度。通过以 $\bar P(r)$ 作为频率尺度相关的参考项，$P_d$ 更突出同一频率尺度内部的相对方向变化。这里的方向残差并不对应显式运动方向估计，而是作为后续退化编码的补充频谱描述。
+
+\subsubsection{全局退化表示与条件调制}
+除频谱响应外，极坐标位置本身也决定了当前响应所对应的频率尺度与方向。为显式保留这一位置信息，构造极坐标位置编码
+\begin{equation}
+E_{\mathrm{polar}}(r,\theta)=\left[r,\sin 2\theta,\cos 2\theta\right].
+\end{equation}
+其中，$r$ 编码径向频率位置，$\sin 2\theta$ 和 $\cos 2\theta$ 对角向位置进行周期编码。由于实值图像 Fourier 幅度谱在方向上具有 $\pi$ 周期性，该表示满足 $\theta$ 与 $\theta+\pi$ 的方向等价关系。最终，将频谱响应与极坐标位置编码联合表示为
+\begin{equation}
+U=\operatorname{Concat}\!\left(P_g,P_d,E_{\mathrm{polar}}\right).
+\end{equation}
+其中，$P_g$ 与 $P_d$ 描述极坐标网格上的频谱响应，而 $E_{\mathrm{polar}}$ 提供对应的径向和角向位置。联合表示 $U$ 随后输入轻量频谱编码器 $\Phi_{\mathrm{spec}}$。该编码器由一个 $3\times3$ 卷积、一个 $3\times3$ 深度卷积以及一个 $1\times1$ 通道投影组成。经过全局平均聚合和线性映射后得到图像级退化表示
+\begin{equation}
+z=\operatorname{LN}\!\left(\operatorname{GELU}\!\left[W_p\operatorname{GAP}\!\left(\Phi_{\mathrm{spec}}(U)\right)\right]\right),
+\qquad z\in\mathbb{R}^{64}.
+\end{equation}
+表示 $z$ 仅从输入图像提取一次，并在不同恢复阶段之间共享。针对不同作用位置，阶段特定的独立映射函数进一步将 $z$ 转换为
+\begin{equation}
+\Delta\boldsymbol{b}_s=H_s^b(z),\qquad
+r_s=H_s^r(z),\qquad
+u_s=H_s^m(z).
+\end{equation}
+其中，$\Delta\boldsymbol{b}_s$ 用于 BAMM 的局部响应选择，$r_s$ 用于 RDSF 的跨层可靠性校准，$u_s$ 用于阶段特征调制。具体而言，阶段特征 $F_s$ 通过先验条件得到
+\begin{equation}
+\widetilde{F}_s=F_s\odot\left(1+\eta_s\tanh(u_s)\right),
+\qquad \eta_s\big|_{\mathrm{init}}=10^{-3}.
+\end{equation}
+三类条件共享相同的输入级退化表示，同时由独立映射函数适配不同恢复过程。具体的局部响应选择和可靠传播形式分别在第 3.3 节和第 3.4 节给出。各映射头的最后一层采用零初始化，以保持训练初期基础恢复路径的稳定性。
+\subsection{模糊感知调制模块}
+在单幅运动去模糊中，局部特征同时包含真实边缘、纹理结构以及由运动模糊产生的拖影和扩散响应。由于不同区域的模糊方向与扩散范围并不一致，使用固定局部算子处理所有位置容易造成特征响应不匹配。为此，本文提出模糊感知调制模块（Blur-Aware Modulation Module, BAMM），通过方向性局部响应、动态分支选择以及通道与空间调制，对块内特征进行自适应校准。
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{bamm.reexport.png}
+\caption{BAMM 结构。三个深度卷积分支构建互补方向--扩散响应，共享评分器为每个空间位置预测三分支 Softmax 权重；融合上下文进一步生成通道仿射参数与空间门控，并以逐通道残差缩放注入主干。}
+\label{fig:bamm_structure}
+\end{figure*}
+
+给定输入特征 $F_{\mathrm{in}}\in\mathbb{R}^{C\times H\times W}$，首先通过层归一化和通道投影得到紧凑特征
+\begin{equation}
+F_z=\operatorname{Conv}_{1\times1}\!\left(
+\operatorname{LN}(F_{\mathrm{in}})
+\right).
+\end{equation}
+\subsubsection*{(1) 方向性局部响应提取}
+运动模糊通常表现出明显的方向性扩散，而真实场景中的局部运动又不局限于单一方向。BAMM 因此采用水平、垂直和二维局部扩散三个深度卷积分支：
+\begin{equation}
+\begin{aligned}
+F_h&=\operatorname{DWConv}_{1\times k}(F_z),\\
+F_v&=\operatorname{DWConv}_{k\times1}(F_z),\\
+F_l&=\operatorname{DWConv}^{\mathrm{dilated}(2)}_{3\times3}(F_z).
+\end{aligned}
+\end{equation}
+其中 $k=7$。水平和垂直分支提供两个正交方向上的扩展感受域，空洞 $3\times3$ 分支用于补充二维邻域中的局部扩散响应。三个分支用于构造具有不同空间支持域的候选特征，并不对应对真实运动方向的显式分类。对于每个候选响应，共享评分函数 $\mathcal{S}$ 预测逐位置响应分数
+\begin{equation}
+q_i(p)=\mathcal{S}(F_i)(p),
+\qquad i\in\{h,v,l\}.
+\end{equation}
+同时，GDPM 根据输入图像的全局退化表示为当前阶段生成方向条件 $\Delta b_s$。二者在 logit 空间中结合：
+\begin{equation}
+\alpha_i(p)=
+\frac{\exp(q_i(p)+\Delta b_{s,i})}
+{\sum_{j\in\{h,v,l\}}\exp(q_j(p)+\Delta b_{s,j})}.
+\end{equation}
+其中，$q_i(p)$ 随空间位置变化，用于描述局部特征对不同响应分支的匹配程度；$\Delta b_{s,i}$ 则提供当前输入下的阶段级方向条件。由此得到聚合后的模糊感知特征
+\begin{equation}
+\begin{aligned}
+ F_d&=3\sum_{i\in\{h,v,l\}}\alpha_i\odot F_i,\\
+B=\operatorname{Conv}_{1\times1}(F_d).
+\end{aligned}
+\end{equation}
+共享评分器采用零初始化，使训练开始时 $\alpha_i=1/3$；系数 $3$ 用于保持聚合响应在初始化阶段与三个分支直接求和时相近的幅值尺度。
+
+\subsubsection*{(2) 通道级特征调制}
+不同通道对结构、纹理和退化响应具有不同敏感性。BAMM 利用模糊感知特征 $B$ 生成通道级缩放与偏移参数：
+\begin{equation}
+\begin{aligned}
+\relax[s,t]&=\operatorname{Split}_{C}\!\left[\mathcal{H}_c(\operatorname{GAP}(B))\right],\\
+F_{\mathrm{ch}}&=F_{\mathrm{in}}\odot(1+\lambda_c s)+\lambda_c t,\qquad
+\lambda_c=\sigma(a_c).
+\end{aligned}
+\end{equation}
+其中，$s$ 和 $t$ 分别表示逐通道缩放与偏移参数，$a_c$ 为块级可学习强度。这里的 $1+s$ 形式使缩放调制围绕原始特征响应进行学习。
+
+\subsubsection*{(3) 空间门控与残差注入}
+由于运动模糊具有明显的空间非均匀性，仅进行通道调制无法区分不同位置的恢复需求。因此，BAMM 进一步由 $B$ 预测空间门控图：
+\begin{equation}
+\begin{aligned}
+G&=\sigma(\mathcal{H}_s(B)),\qquad
+\lambda_s=\sigma(a_s),\\
+F_{\mathrm{sp}}&=
+F_{\mathrm{ch}}\odot
+\left[1+\lambda_s(G-1)\right].
+\end{aligned}
+\end{equation}
+其中，$G$ 用于调节不同空间位置的特征响应。最终，调制后的特征通过残差形式注入主干：
+\begin{equation}
+F_{\mathrm{out}}=F_{\mathrm{in}}+\gamma\odot
+\operatorname{Conv}_{1\times1}\left(F_{\mathrm{sp}}\right).
+\end{equation}
+其中 $\gamma$ 初始化为 $10^{-3}$，使 BAMM 在训练初期接近恒等映射。由此，BAMM 的核心不在于堆叠三种卷积，而在于以“有限方向基上的竞争路由”近似空间变化的局部恢复算子，并通过通道--空间因子化调制控制响应内容与作用位置；GDPM 只提供图像级方向先验，BAMM 本身仍依据局部特征完成空间自适应选择。
+
+\subsection{可靠可变形跳连融合}
+U 形恢复网络通过跳跃连接将浅层高分辨率信息直接传递至解码器，这些特征能够补充下采样过程中损失的空间细节，但也可能保留尚未充分消除的拖影、扩散边缘和错位结构。与此同时，解码器特征已经历更深层恢复变换，编码器与解码器之间不仅存在表征层级差异，还可能存在局部退化状态差异。直接相加难以区分有益结构信息与不兼容的残余响应。
+
+因此，本文提出可靠可变形跳连融合模块（Reliable Deformable Skip Fusion, RDSF），将传统跳连划分为条件重采样、跨层一致性估计和可靠残差注入三个步骤。
+
+给定同尺度解码器特征 $X_d$ 和编码器跳连特征 $X_s$，首先分别进行归一化与通道投影：
+\begin{equation}
+\begin{aligned}
+D&=\operatorname{Conv}_{1\times1}(\operatorname{LN}(X_d)),\\
+S&=\operatorname{Conv}_{1\times1}(\operatorname{LN}(X_s)),\\
+\end{aligned}
+\end{equation}
+其中 $D$ 表示当前恢复阶段对结构的需求，$S$ 表示可供传播的浅层候选细节。随后构造联合特征
+\begin{equation}
+F_{\mathrm{cond}}=\operatorname{Concat}_{C}(D,S).
+\end{equation}
+
+\subsubsection*{(1) 条件可变形重采样}
+编码器与解码器处于不同恢复阶段，直接使用固定采样位置难以适应局部结构变化。因此，RDSF 根据联合特征预测可变形采样偏移与调制掩码
+\begin{equation}
+[\Delta P,M_0]
+=\operatorname{Split}_{C}\!
+\left(\mathcal{H}_{\mathrm{sam}}(F_{\mathrm{cond}})\right),
+\qquad M=\sigma(M_0).
+\end{equation}
+其中 $\mathcal{H}_{\mathrm{sam}}$ 由 $3\times3$ 卷积实现。对于输出位置 $p_0$，重采样后的跳连特征为
+\begin{equation}
+S_{\mathrm{rs}}(p_0)=
+\sum_{p_n\in\mathcal{R}}
+w(p_n)m_n(p_0)
+S\!\left(p_0+p_n+\Delta p_n(p_0)\right),
+\end{equation}
+并经通道投影形成候选细节
+\begin{equation}
+F_{\mathrm{detail}}=
+\operatorname{Conv}_{1\times1}(S_{\mathrm{rs}}).
+\end{equation}
+这里的动态偏移并不被解释为显式光流或物理运动轨迹，而是根据当前解码状态调整浅层特征的有效采样支持域；这种条件重采样继承了可变形卷积适应非刚性几何的能力~\cite{dai2017deformable,zhu2019dcnv2}，同时将作用对象限制在跨阶段细节传播路径。
+
+联合上下文使跳连特征的采样位置能够根据当前解码状态进行调整，从而缓解局部结构错位和运动模糊造成的边缘扩散。该偏移仅作为跨层特征的自适应采样参数，并不对应显式光流或物理运动轨迹~\cite{dai2017deformable,zhu2019dcnv2}。
+
+\subsubsection*{(2) 跨层一致性估计}
+仅调整采样位置并不能保证所有候选细节都适合当前恢复阶段，因为局部区域仍可能包含与当前解码状态不一致的模糊响应。RDSF 因而显式构造跨层差异
+\begin{equation}
+E=\operatorname{Mean}_{C}(|D-S|),
+\end{equation}
+随后将 $D$、$S$ 和 $E$ 联合输入一致性预测器，得到逐位置兼容性 logit：
+\begin{equation}
+\ell_{\mathrm{rel}}(p)=
+\mathcal{H}_{\mathrm{rel}}
+\left(\operatorname{Concat}_{C}(D,S,E)\right)(p).
+\end{equation}
+GDPM 根据整幅输入的极坐标频谱为当前跳连阶段生成图像级可靠性偏置 $r_s$，最终得到逐位置传播权重
+\begin{equation}
+C_{\mathrm{rel}}(p)=
+\sigma\left(\ell_{\mathrm{rel}}(p)+r_s\right).
+\end{equation}
+其中，$\ell_{\mathrm{rel}}(p)$ 由当前编码器与解码器特征决定，$r_s$ 根据输入级退化状态校准当前阶段的整体传播倾向。
+
+\subsubsection*{(3) 可靠细节残差注入}
+将 $C_{\mathrm{rel}}$ 视为软兼容性权重，RDSF 对高兼容区域注入经过条件重采样的细节，同时对低兼容区域中的原始跳连响应施加有限抑制：
+\begin{equation}
+\begin{aligned}
+F_{\mathrm{rel}}={}&
+C_{\mathrm{rel}}\odot F_{\mathrm{detail}}\\
+&-\eta(1-C_{\mathrm{rel}})\odot X_s,
+\end{aligned}
+\qquad \eta=0.2.
+\end{equation}
+最终保留原始跳连作为基础路径，并通过可靠性残差进行修正：
+\begin{equation}
+F_{\mathrm{out}}=X_d+X_s+\gamma\odot F_{\mathrm{rel}}.
+\end{equation}
+逐通道尺度 $\gamma$ 初始化为零，因此训练开始时 RDSF 严格退化为原始跳连相加，随后再逐步学习“对齐候选细节--判断跨阶段兼容性--残差式传播”的修正。RDSF 的方法重点由此不再是单独使用可变形卷积，而是将跳连中的采样支持域与信息可靠性解耦建模，从而避免把空间错位和退化污染压缩到同一个偏移预测问题中。
+
+\section{实验}
+\subsection{数据集与评价指标}
+本文在 GoPro~\cite{nah2017deep} 和 HIDE~\cite{shen2019hide} 数据集上进行比较。GoPro 是动态场景去模糊的常用训练与测试基准，HIDE 则包含相机运动与人体运动共同造成的复杂模糊，用于考察模型在真实动态场景中的恢复能力。本文遵循常用评测协议，在 RGB 图像上报告 PSNR 和 SSIM，且不进行边界裁剪。由于当前模型尚未完成 HIDE 测试，表~\ref{tab:main_results} 中仅列出其他方法已公开的 HIDE 结果，不据此评价本文方法的跨数据集性能。
+
+\subsection{实现细节}
+模型使用 AdamW 优化器训练，初始学习率为 $3\times10^{-4}$，权重衰减为 $10^{-3}$，$\beta=(0.9,0.9)$，batch size 为 $8$，裁剪大小为 $256$，训练总迭代数为 $400$k，并使用 True Cosine Annealing 学习率调度。训练增强包括随机翻转和旋转。完整模型的 GDPM 以 $64\times64$ 输入频谱生成 $d=64$ 的先验向量，极坐标网格为 $32\times32$，显式阶段调制位置为 middle、dec2 和 dec3；同时使用该先验控制 BAMM 的 enc1、enc2、dec3、dec4 方向分支以及 RDSF 的 dec2、dec3、dec4 可靠性。GDPM 的 FFT 和频谱统计保持 FP32，其余主干采用 BF16 自动混合精度。
+
+\begin{table*}[t]
+\centering
+\caption{GoPro 和 HIDE 数据集上的定量比较。推理时间与 MACs 均对应 $256\times256$ 输入；不同方法的运行环境可能不同。最佳和次佳结果分别以粗体和下划线标出。}
+\label{tab:main_results}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+\multirow{2}{*}{方法} & \multicolumn{2}{c}{GoPro} & \multicolumn{2}{c}{HIDE} & \multirow{2}{*}{参数量 (M)} & \multirow{2}{*}{时间 (s)} & \multirow{2}{*}{MACs (G)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+& PSNR & SSIM & PSNR & SSIM & & & \\
+\midrule
+MIMO-UNet+~\cite{cho2021mimo} & 32.45 & 0.9567 & 29.99 & 0.9304 & 16.10 & \textbf{0.02} & 154 \\
+MPRNet~\cite{zamir2021mprnet} & 32.66 & 0.9589 & 30.96 & 0.9397 & 20.10 & 0.09 & 759 \\
+Restormer~\cite{zamir2022restormer} & 32.92 & 0.9611 & 31.22 & 0.9423 & 26.10 & 0.08 & 154 \\
+MRLPFNet~\cite{dong2023mrlpfnet} & 33.50 & 0.9650 & \textbf{31.63} & \textbf{0.9465} & 20.60 & 0.06 & 129 \\
+SFNet~\cite{cui2023sfnet} & 33.27 & 0.9620 & 31.10 & 0.9410 & \textbf{13.27} & 0.12 & 125 \\
+FSNet~\cite{cui2024fsnet} & 33.29 & 0.9630 & 31.05 & 0.9410 & 13.28 & 0.09 & 111 \\
+EAMamba~\cite{lin2025eamamba} & \underline{33.58} & \underline{0.9660} & \underline{31.42} & \underline{0.9440} & 25.30 & 0.21 & 137 \\
+DeepSN-Net~\cite{deng2025deepsn} & 32.83 & 0.9600 & 31.14 & 0.9410 & 22.71 & 0.12 & -- \\
+NAFNet+\bamm+\rdsf（旧实验） & 33.62 & 0.9661 & -- & -- & 69.30 & 0.06 & 78 \\
+\ours（+\gdpm） & 33.1769 & 0.9631 & -- & -- & 69.51 & -- & -- \\
+\bottomrule
+\end{tabular}
+}
+\end{table*}
+
+\subsection{复杂度分析}
+表~\ref{tab:complexity} 给出基于当前源码结构的参数量估计。当前完整模型参数量约为 $69.51$M；GDPM 的频谱分析本身不引入大规模空间特征图，新增参数主要来自频谱编码器、阶段调制头以及 BAMM/RDSF 的先验控制头。
+
+\begin{table}[t]
+\centering
+\caption{基于当前源码实现估计的参数量。}
+\label{tab:complexity}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcc}
+\toprule
+模型 & 参数量 & 增量 \\
+\midrule
+NAFNet-width64 & 67.89M & -- \\
+NAFNet + \rdsf & 69.19M & +1.30M \\
+NAFNet + \bamm & 68.00M & +0.11M \\
+NAFNet + \bamm + \rdsf（旧实验） & 69.30M & +1.41M \\
+\ours（+\gdpm） & 69.51M & +1.62M \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\subsection{主实验结果}
+表~\ref{tab:main_results} 中完整模型的 GoPro 结果来自 400k iter 检查点，PSNR/SSIM 分别为 33.1769/0.9631。HIDE 结果、MACs 和部署端延迟尚未在同一权重与统一环境下测量，因此暂不填写。该结果采用 BF16 训练，但评测指标在 FP32 推理下计算；训练精度与推理精度应在后续复杂度实验中分别报告。
+
+\subsection{消融实验}
+为验证三个模块的问题分工，需要在相同训练配置下进行模块级和结构级消融。除比较 BAMM、RDSF 与 GDPM 的组合外，还应将 GDPM 拆分为三条独立路径：BAMM 方向先验、RDSF 可靠性先验和 middle/decoder 阶段调制。进一步比较 $S\in\{32,64,128\}$ 的频谱画布、笛卡尔与极坐标表示、去除方向残差以及不同 decoder 注入层数，可以验证性能增益来自退化结构建模，而非简单增加 MLP 参数。
+
+\begin{table}[t]
+\centering
+\caption{GoPro 数据集上的模块消融结果。所有变体均在单张 RTX 3090 GPU 上训练。}
+\label{tab:ablation}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+变体 & \gdpm & \bamm & \rdsf & 参数量 (M) & PSNR & SSIM \\
+\midrule
+Baseline & & & & 67.89 & 32.91 & 0.9609 \\
+Baseline + \rdsf & & & \checkmark & 69.19 & 33.10 & 0.9625 \\
+Baseline + \bamm & & \checkmark & & 68.00 & 32.99 & 0.9615 \\
+\bamm+\rdsf（旧实验） & & \checkmark & \checkmark & 69.30 & 33.18 & 0.9632 \\
+Baseline + \gdpm & \checkmark & & & 待测 & 待测 & 待测 \\
+\gdpm+\bamm & \checkmark & \checkmark & & 待测 & 待测 & 待测 \\
+\ours & \checkmark & \checkmark & \checkmark & 69.51 & 33.1769 & 0.9631 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\FloatBarrier
+\section{讨论}
+本文方法的重点并非简单叠加三个注意力模块，而是使控制变量分别对应图像级退化、块级局部变化和跨阶段传播。GDPM 的 64 维极坐标频域向量在全图范围共享，并通过三个独立控制头同时影响 BAMM 方向选择、RDSF 可靠性和 middle/decoder 阶段特征；BAMM 的分支权重仍随空间位置变化，并进一步生成块内通道仿射和空间门控；RDSF 的可靠性图只作用于编码器--解码器跳连。三者的输入来源、作用维度和插入位置均不同。
+
+当前方法仍存在若干局限。首先，GDPM 是全局提示，不能单独描述前景与背景具有不同运动的复杂空间变化，其频谱统计也可能受到场景主导纹理影响；低分辨率频谱编码只能减轻而不能彻底消除内容混淆。其次，BAMM 的水平、垂直和二维扩散基组对任意角度长轨迹的刻画仍是间接的。再次，RDSF 的兼容性图是学习得到的相对门控，而非经过概率校准的不确定性。最后，三个模块的完整互补性必须由统一设置下的组合消融验证，不能仅由结构动机推断。
+
+\section{结论}
+本文构建了面向运动去模糊的分层退化感知与可靠传播网络 \ours。GDPM 从输入图像的极坐标幅度谱中提取一次共享的 64 维全局退化向量，并通过方向、可靠性和阶段调制三条路径传播条件信息；BAMM 通过逐位置方向--扩散分支选择、通道仿射和空间门控适配局部响应；RDSF 则利用联合条件重采样与一致性门控控制跳连细节传播。三个模块分别覆盖“整体退化趋势、局部恢复需求和跨层信息可靠性”，在保持 NAFNet 主干与直接残差路径的同时形成互补特征流。当前完整模型在 GoPro 上取得 33.1769 dB PSNR 和 0.9631 SSIM；不同频谱画布大小与三路注入路径的严格消融仍需在统一训练预算下补充。
+
+\bibliographystyle{unsrt}
+\bibliography{references}
+
+\end{document}

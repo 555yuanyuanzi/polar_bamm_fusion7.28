@@ -1,0 +1,267 @@
+\begin{thebibliography}{10}
+
+\bibitem{kim2013dynamic}
+Tae~Hyun Kim, Byeongjoo Ahn, and Kyoung~Mu Lee.
+\newblock Dynamic scene deblurring.
+\newblock In {\em Proceedings of the IEEE International Conference on Computer
+  Vision ({ICCV})}, pages 3160--3167, 2013.
+
+\bibitem{nah2017deep}
+Seungjun Nah, Tae~Hyun Kim, and Kyoung~Mu Lee.
+\newblock Deep multi-scale convolutional neural network for dynamic scene
+  deblurring.
+\newblock In {\em Proceedings of the IEEE Conference on Computer Vision and
+  Pattern Recognition ({CVPR})}, 2017.
+
+\bibitem{tao2018srn}
+Xin Tao, Hongyun Gao, Xiaoyong Shen, Jue Wang, and Jiaya Jia.
+\newblock Scale-recurrent network for deep image deblurring.
+\newblock In {\em Proceedings of the IEEE Conference on Computer Vision and
+  Pattern Recognition ({CVPR})}, pages 8174--8182, 2018.
+
+\bibitem{zhang2019dmphn}
+Hongguang Zhang, Yuchao Dai, Hongdong Li, and Piotr Koniusz.
+\newblock Deep stacked hierarchical multi-patch network for image deblurring.
+\newblock In {\em Proceedings of the IEEE/CVF Conference on Computer Vision and
+  Pattern Recognition ({CVPR})}, pages 5978--5986, 2019.
+
+\bibitem{zamir2021mprnet}
+Syed~Waqas Zamir, Aditya Arora, Salman Khan, Munawar Hayat, Fahad~Shahbaz Khan,
+  Ming-Hsuan Yang, and Ling Shao.
+\newblock Multi-stage progressive image restoration.
+\newblock In {\em Proceedings of the IEEE/CVF Conference on Computer Vision and
+  Pattern Recognition ({CVPR})}, 2021.
+
+\bibitem{kong2023fftformer}
+Lingshun Kong, Jiangxin Dong, Jianjun Ge, Mingqiang Li, and Jinshan Pan.
+\newblock Efficient frequency domain-based transformers for high-quality image
+  deblurring.
+\newblock In {\em Proceedings of the IEEE/CVF Conference on Computer Vision and
+  Pattern Recognition ({CVPR})}, pages 5886--5895, 2023.
+
+\bibitem{gao2019dynamic}
+Hongyun Gao, Xin Tao, Xiaoyong Shen, and Jiaya Jia.
+\newblock Dynamic scene deblurring with parameter selective sharing and nested
+  skip connections.
+\newblock In {\em Proceedings of the IEEE/CVF Conference on Computer Vision and
+  Pattern Recognition ({CVPR})}, 2019.
+
+\bibitem{chen2022simple}
+Liangyu Chen, Xiaojie Chu, Xiangyu Zhang, and Jian Sun.
+\newblock Simple baselines for image restoration.
+\newblock In {\em European Conference on Computer Vision ({ECCV})}, 2022.
+
+\bibitem{jiao2025frenet}
+Wenlong Jiao, Binglong Li, Wei Shang, Ping Wang, and Dongwei Ren.
+\newblock Efficient raw image deblurring with adaptive frequency modulation.
+\newblock In {\em Advances in Neural Information Processing Systems}, 2025.
+
+\bibitem{perez2018film}
+Ethan Perez, Florian Strub, Harm de~Vries, Vincent Dumoulin, and Aaron
+  Courville.
+\newblock {FiLM}: Visual reasoning with a general conditioning layer.
+\newblock In {\em Proceedings of the AAAI Conference on Artificial Intelligence
+  ({AAAI})}, volume~32, pages 3942--3951, 2018.
+
+\bibitem{feng2021discnet}
+Ruicheng Feng, Chongyi Li, Huaijin Chen, Shuai Li, Chen~Change Loy, and Jinwei
+  Gu.
+\newblock Removing diffraction image artifacts in under-display camera via
+  dynamic skip connection network.
+\newblock In {\em Proceedings of the IEEE/CVF Conference on Computer Vision and
+  Pattern Recognition ({CVPR})}, pages 662--671, 2021.
+
+\bibitem{zhu2019dcnv2}
+Xizhou Zhu, Han Hu, Stephen Lin, and Jifeng Dai.
+\newblock Deformable {ConvNets} v2: More deformable, better results.
+\newblock In {\em Proceedings of the IEEE/CVF Conference on Computer Vision and
+  Pattern Recognition ({CVPR})}, pages 9308--9316, 2019.
+
+\bibitem{fergus2006camera}
+Rob Fergus, Barun Singh, Aaron Hertzmann, Sam~T. Roweis, and William~T.
+  Freeman.
+\newblock Removing camera shake from a single photograph.
+\newblock {\em ACM Transactions on Graphics}, 25(3):787--794, 2006.
+
+\bibitem{krishnan2009hyperlaplacian}
+Dilip Krishnan and Rob Fergus.
+\newblock Fast image deconvolution using hyper-laplacian priors.
+\newblock In {\em Advances in Neural Information Processing Systems 22
+  ({NIPS})}. Curran Associates, Inc., 2009.
+
+\bibitem{pan2016darkchannel}
+Jinshan Pan, Deqing Sun, Hanspeter Pfister, and Ming-Hsuan Yang.
+\newblock Blind image deblurring using dark channel prior.
+\newblock In {\em Proceedings of the IEEE Conference on Computer Vision and
+  Pattern Recognition ({CVPR})}, pages 1628--1636, 2016.
+
+\bibitem{cho2021mimo}
+Sung-Jin Cho, Seo-Won Ji, Jun-Pyo Hong, Seung-Won Jung, and Sung-Jea Ko.
+\newblock Rethinking coarse-to-fine approach in single image deblurring.
+\newblock In {\em Proceedings of the IEEE/CVF International Conference on
+  Computer Vision ({ICCV})}, pages 4641--4650, 2021.
+
+\bibitem{kong2025evssm}
+Lingshun Kong, Jiangxin Dong, Jinhui Tang, Ming-Hsuan Yang, and Jinshan Pan.
+\newblock Efficient visual state space model for image deblurring.
+\newblock In {\em Proceedings of the IEEE/CVF Conference on Computer Vision and
+  Pattern Recognition ({CVPR})}, 2025.
+
+\bibitem{wang2018sft}
+Xintao Wang, Ke~Yu, Chao Dong, and Chen~Change Loy.
+\newblock Recovering realistic texture in image super-resolution by deep
+  spatial feature transform.
+\newblock In {\em Proceedings of the IEEE Conference on Computer Vision and
+  Pattern Recognition ({CVPR})}, pages 606--615, 2018.
+
+\bibitem{he2019adafm}
+Jingwen He, Chao Dong, and Yu~Qiao.
+\newblock Modulating image restoration with continual levels via adaptive
+  feature modification layers.
+\newblock In {\em Proceedings of the IEEE/CVF Conference on Computer Vision and
+  Pattern Recognition ({CVPR})}, pages 11056--11064, 2019.
+
+\bibitem{li2022airnet}
+Boyun Li, Xiao Liu, Peng Hu, Zhongqin Wu, Jiancheng Lv, and Xi~Peng.
+\newblock All-in-one image restoration for unknown corruption.
+\newblock In {\em Proceedings of the IEEE/CVF Conference on Computer Vision and
+  Pattern Recognition ({CVPR})}, pages 17452--17462, 2022.
+
+\bibitem{potlapalli2023promptir}
+Vaishnav Potlapalli, Syed~Waqas Zamir, Salman Khan, and Fahad~Shahbaz Khan.
+\newblock {PromptIR}: Prompting for all-in-one image restoration.
+\newblock In {\em Advances in Neural Information Processing Systems
+  ({NeurIPS})}, volume~36, 2023.
+
+\bibitem{tian2025dfpir}
+Xiangpeng Tian, Xiangyu Liao, Xiao Liu, Meng Li, and Chao Ren.
+\newblock Degradation-aware feature perturbation for all-in-one image
+  restoration.
+\newblock In {\em Proceedings of the IEEE/CVF Conference on Computer Vision and
+  Pattern Recognition ({CVPR})}, pages 28165--28175, 2025.
+
+\bibitem{he2026dacgir}
+Lei He, Jielei Chu, Fengmao Lv, Weide Liu, Tianrui Li, Jun Cheng, and Yuming
+  Fang.
+\newblock Degradation-aware adaptive context gating for unified image
+  restoration.
+\newblock {\em arXiv preprint arXiv:2605.01236}, 2026.
+
+\bibitem{chen2025polarization}
+Duosheng Chen, Shihao Zhou, Jinshan Pan, Jinglei Shi, Lishen Qu, and Jufeng
+  Yang.
+\newblock A polarization-aided transformer for image deblurring via motion
+  vector decomposition.
+\newblock In {\em Proceedings of the IEEE/CVF Conference on Computer Vision and
+  Pattern Recognition ({CVPR})}, pages 28061--28070, 2025.
+
+\bibitem{ronneberger2015unet}
+Olaf Ronneberger, Philipp Fischer, and Thomas Brox.
+\newblock {U-Net}: Convolutional networks for biomedical image segmentation.
+\newblock In {\em Medical Image Computing and Computer-Assisted Intervention
+  ({MICCAI})}, pages 234--241. Springer, 2015.
+
+\bibitem{zhou2018unetplusplus}
+Zongwei Zhou, Md~Mahfuzur~Rahman Siddiquee, Nima Tajbakhsh, and Jianming Liang.
+\newblock Unet++: A nested u-net architecture for medical image segmentation.
+\newblock In {\em Deep Learning in Medical Image Analysis and Multimodal
+  Learning for Clinical Decision Support Workshops at {MICCAI}}, pages 3--11,
+  2018.
+
+\bibitem{dai2017deformable}
+Jifeng Dai, Haozhi Qi, Yuwen Xiong, Yi~Li, Guodong Zhang, Han Hu, and Yichen
+  Wei.
+\newblock Deformable convolutional networks.
+\newblock In {\em Proceedings of the IEEE International Conference on Computer
+  Vision ({ICCV})}, 2017.
+
+\bibitem{wang2019edvr}
+Xintao Wang, Kelvin C.~K. Chan, Ke~Yu, Chao Dong, and Chen~Change Loy.
+\newblock {EDVR}: Video restoration with enhanced deformable convolutional
+  networks.
+\newblock In {\em Proceedings of the IEEE/CVF Conference on Computer Vision and
+  Pattern Recognition Workshops ({CVPRW})}, 2019.
+
+\bibitem{yuan2020deformdeblur}
+Yuan Yuan, Wei Su, and Dandan Ma.
+\newblock Efficient dynamic scene deblurring using spatially variant
+  deconvolution network with optical flow guided training.
+\newblock In {\em Proceedings of the IEEE/CVF Conference on Computer Vision and
+  Pattern Recognition ({CVPR})}, pages 3555--3564, 2020.
+
+\bibitem{huo2022aspdc}
+Dong Huo, Abbas Masoumzadeh, and Yee-Hong Yang.
+\newblock Blind non-uniform motion deblurring using atrous spatial pyramid
+  deformable convolution and deblurring-reblurring consistency.
+\newblock In {\em Proceedings of the IEEE/CVF Conference on Computer Vision and
+  Pattern Recognition Workshops ({CVPRW})}, 2022.
+
+\bibitem{liu2024misc}
+Chengxu Liu, Xuan Wang, Xiangyu Xu, Ruhao Tian, Shuai Li, Xueming Qian, and
+  Ming-Hsuan Yang.
+\newblock Motion-adaptive separable collaborative filters for blind motion
+  deblurring.
+\newblock In {\em Proceedings of the IEEE/CVF Conference on Computer Vision and
+  Pattern Recognition ({CVPR})}, pages 25595--25605, 2024.
+
+\bibitem{boracchi2012motion}
+Giacomo Boracchi and Alessandro Foi.
+\newblock Modeling the performance of image restoration from motion blur.
+\newblock {\em IEEE Transactions on Image Processing}, 21(8):3502--3517, 2012.
+
+\bibitem{averbuch2006polar}
+Amir Averbuch, Ronald~R. Coifman, David~L. Donoho, Michael Elad, and Moshe
+  Israeli.
+\newblock Fast and accurate polar fourier transform.
+\newblock {\em Applied and Computational Harmonic Analysis}, 21(2):145--167,
+  2006.
+
+\bibitem{shen2019hide}
+Ziyi Shen, Wenguan Wang, Xiankai Lu, Jianbing Shen, Haibin Ling, Tingfa Xu, and
+  Ling Shao.
+\newblock Human-aware motion deblurring.
+\newblock In {\em Proceedings of the IEEE/CVF International Conference on
+  Computer Vision ({ICCV})}, pages 5572--5581, 2019.
+
+\bibitem{zamir2022restormer}
+Syed~Waqas Zamir, Aditya Arora, Salman Khan, Munawar Hayat, Fahad~Shah Khan,
+  and Ming-Hsuan Yang.
+\newblock Restormer: Efficient transformer for high-resolution image
+  restoration.
+\newblock In {\em Proceedings of the IEEE/CVF Conference on Computer Vision and
+  Pattern Recognition ({CVPR})}, 2022.
+
+\bibitem{dong2023mrlpfnet}
+Jiangxin Dong, Jinshan Pan, Zhongbao Yang, and Jinhui Tang.
+\newblock Multi-scale residual low-pass filter network for image deblurring.
+\newblock In {\em Proceedings of the IEEE/CVF International Conference on
+  Computer Vision ({ICCV})}, pages 12345--12354, 2023.
+
+\bibitem{cui2023sfnet}
+Yuning Cui, Yi~Tao, Zhenshan Bing, Wenqi Ren, Xinwei Gao, Xiaochun Cao, Kai
+  Huang, and Alois Knoll.
+\newblock Selective frequency network for image restoration.
+\newblock In {\em International Conference on Learning Representations
+  ({ICLR})}, 2023.
+
+\bibitem{cui2024fsnet}
+Yuning Cui, Wenqi Ren, Xiaochun Cao, and Alois Knoll.
+\newblock Image restoration via frequency selection.
+\newblock {\em IEEE Transactions on Pattern Analysis and Machine Intelligence},
+  46(2):1093--1108, 2024.
+
+\bibitem{lin2025eamamba}
+Yu-Cheng Lin, Yu-Syuan Xu, Hao-Wei Chen, Hsien-Kai Kuo, and Chun-Yi Lee.
+\newblock {EAMamba}: Efficient all-around vision state space model for image
+  restoration.
+\newblock In {\em Proceedings of the IEEE/CVF International Conference on
+  Computer Vision ({ICCV})}, pages 11708--11719, 2025.
+
+\bibitem{deng2025deepsn}
+Xin Deng, Chenxiao Zhang, Lai Jiang, Jingyuan Xia, and Mai Xu.
+\newblock {DeepSN-Net}: Deep semi-smooth newton driven network for blind image
+  restoration.
+\newblock {\em IEEE Transactions on Pattern Analysis and Machine Intelligence},
+  47(4):2632--2646, 2025.
+
+\end{thebibliography}
